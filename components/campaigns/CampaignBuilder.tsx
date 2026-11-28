@@ -227,7 +227,7 @@ export function CampaignBuilder({ initial, editingId, status = 'draft', hasOutco
   const done: boolean[] = [
     d.name.trim().length > 0 && d.name.trim().length <= 60,
     true,
-    (!d.event || d.event.closers.length > 0) && (!outN || tf.every(t => !evCounts || evCounts[t] > 0)) && (info.tiers ? (tf.length > 0 && tf.every(t => tiersValid(d.teams[t]!.tiers))) : tf.length > 0 && tf.every(t => { const r = d.teams[t]!; return Number.isInteger(r.winners) && r.winners >= 1 && r.winners <= maxW(t) && (!info.needsTarget || (r.target ?? 0) > 0) })),
+    (!d.event || d.event.closers.length > 0) && (d.event?.scope !== 'event' || !!d.event.sale_event?.trim()) && (!outN || tf.every(t => !evCounts || evCounts[t] > 0)) && (info.tiers ? (tf.length > 0 && tf.every(t => tiersValid(d.teams[t]!.tiers))) : tf.length > 0 && tf.every(t => { const r = d.teams[t]!; return Number.isInteger(r.winners) && r.winners >= 1 && r.winners <= maxW(t) && (!info.needsTarget || (r.target ?? 0) > 0) })),
     durationDays(d) > 0 && durationDays(d) <= (info.hourly ? HOURLY_MAX_DAYS : 92),
     d.prize_mode === 'tiered'
       ? tf.length > 0 && tf.every(t => { const n = d.teams[t]!.winners || 0; return n >= 1 && Array.from({ length: Math.min(n, 50) }, (_, i) => (d.prizes[t]?.[i] ?? '').trim()).every(Boolean) })
@@ -552,7 +552,7 @@ export function CampaignBuilder({ initial, editingId, status = 'draft', hasOutco
   const sumRows: [string, React.ReactNode, number][] = [
     ['NOME', <>{d.emoji} {d.name.trim() || <em style={{ opacity: .6 }}>sem nome</em>}{d.subtitle.trim() ? <span style={{ display: 'block', fontWeight: 500, fontSize: 12, color: 'var(--muted-foreground)' }}>{d.subtitle.trim()}</span> : null}</>, 0],
     ['REGRA', <>{info.icon} {info.label}{Array.isArray(d.offer_codes) || Array.isArray(d.product_ids) ? ' · só vendas filtradas' : ''}</>, 1],
-    ['PARTICIPANTES', eventOn ? <>🎪 {d.event!.name || 'Evento'} — {d.event!.closers.length} {d.event!.closers.length === 1 ? 'closer' : 'closers'} ({tf.join(' + ') || 'nenhum time'})</> : <>{tf.length ? `Time ${tf.join(' + ')}` : <em style={{ opacity: .6 }}>sem times</em>}{outN ? ` · ${outN} ${outN === 1 ? 'closer fica' : 'closers ficam'} de fora` : ''}</>, 2],
+    ['PARTICIPANTES', eventOn ? <>🎪 {d.event!.name || 'Evento'} — {d.event!.closers.length} {d.event!.closers.length === 1 ? 'closer' : 'closers'} ({tf.join(' + ') || 'nenhum time'}){d.event!.scope === 'event' ? <> · 🎯 só vendas de “{d.event!.sale_event?.trim() || '—'}”</> : <> · 🧾 todas as vendas do closer</>}</> : <>{tf.length ? `Time ${tf.join(' + ')}` : <em style={{ opacity: .6 }}>sem times</em>}{outN ? ` · ${outN} ${outN === 1 ? 'closer fica' : 'closers ficam'} de fora` : ''}</>, 2],
     ['PERÍODO', durationDays(d) > 0 ? <>{fmtDM(d.starts_on)}{d.starts_on !== d.ends_on ? ` a ${fmtDM(d.ends_on)}` : ''} · {durationDays(d)} {durationDays(d) === 1 ? 'dia' : 'dias'}</> : <em style={{ opacity: .6 }}>sem datas</em>, 3],
     ['PRÊMIO', <>🎁 {prizeTxt}</>, 4],
   ]

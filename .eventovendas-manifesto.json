@@ -1,0 +1,13 @@
+{
+ "criados": [
+  "tests/unit/campanhas_evento_vendas.test.ts"
+ ],
+ "salvos": [
+  "lib/campaigns/event.ts",
+  "lib/campaigns/engine.ts",
+  "lib/campaigns/server.ts",
+  "components/campaigns/EventPicker.tsx",
+  "components/campaigns/CampaignPreview.tsx",
+  "components/campaigns/CampaignBuilder.tsx"
+ ]
+}

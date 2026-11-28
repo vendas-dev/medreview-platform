@@ -7,7 +7,7 @@ import { CampaignDraft, CampaignRow, criterionInfo, Team, TEAMS } from './types'
 import { finishTierWinners, tickTierWinners } from './tiers-server'
 import { tickHourlyWinners } from './hourly-server'
 import { cleanHourly, slotsOfDay, spMinutes } from './hourly'
-import { cleanEvent, cleanExclude, scopeOf } from './event'
+import { cleanEvent, cleanExclude, eventSalesOnly, scopeOf } from './event'
 
 // ══ Apuração, avisos e fechamento das campanhas (servidor) ═══════════════════════
 // Tudo é idempotente: rodar a rotina 10 vezes seguidas dá o mesmo resultado de rodar 1.
@@ -75,18 +75,19 @@ export async function loadCloserRefs(admin: any): Promise<CloserRef[]> {
 
 const SALE_COLS_BASE = 'id,event_type,vertical,value,occurred_at,closer_id,closer_hubspot_id,closer_name,co_closer_id,co_closer_hubspot_id,is_self_checkout,is_recurring,installment_number,sale_type'
 export const OFFER_COLUMN_MISSING = 'A coluna telao_events.offer_code ainda não existe no banco — rode a migração das ofertas (migration-oferta.sql) antes de usar campanha por oferta.'
+export const EVENT_COLUMN_MISSING = 'A coluna telao_events.event_name não existe no banco — não dá para contar só as vendas de um evento.'
 export const PRODUCT_COLUMN_MISSING = 'A coluna telao_events.product_id ainda não existe no banco — rode a migração do produto (migration-produto.sql) antes de usar campanha por ID do produto.'
 /** Vendas dos dias [from, to] (horário de SP = UTC-3). Lê em páginas: funciona mesmo se o banco limitar linhas por consulta.
  *  need: a campanha filtra por oferta e/ou por produto — sem a coluna correspondente no banco NÃO dá para apurar certo, então falha com mensagem clara
  *  (campanha sem esses filtros continua funcionando mesmo antes das migrações; cada coluna que faltar é simplesmente deixada de fora da leitura). */
-export async function loadSales(admin: any, from: string, to: string, need: boolean | { offers?: boolean; products?: boolean } = false): Promise<SaleRow[]> {
-  const needOffers = typeof need === 'object' ? !!need.offers : need, needProducts = typeof need === 'object' && !!need.products
+export async function loadSales(admin: any, from: string, to: string, need: boolean | { offers?: boolean; products?: boolean; events?: boolean } = false): Promise<SaleRow[]> {
+  const needOffers = typeof need === 'object' ? !!need.offers : need, needProducts = typeof need === 'object' && !!need.products, needEvents = typeof need === 'object' && !!need.events
   if (to < from) return []
   // Janela LARGA de propósito (do 00:00 UTC do 1º dia até 06:00 UTC do dia seguinte ao último): cobre o dia de São Paulo inteiro com folga, qualquer que seja o
   // deslocamento do fuso. Quem decide o DIA e a HORA de cada venda é a apuração (relógio de São Paulo) — vendas de fora do período são descartadas lá.
   const fromIso = `${from}T00:00:00.000Z`, toIso = `${addDays(to, 1)}T06:00:00.000Z`
   const out: SaleRow[] = []
-  const extras = ['offer_code', 'product_id']
+  const extras = ['offer_code', 'product_id', 'event_name']
   for (let off = 0, i = 0; i < 400; i++) {
     const page = () => admin.from('telao_events').select([SALE_COLS_BASE, ...extras].join(',')).eq('event_type', 'sale')
       .gte('occurred_at', fromIso).lt('occurred_at', toIso).order('occurred_at', { ascending: true }).order('id', { ascending: true }).range(off, off + 999)
@@ -96,6 +97,7 @@ export async function loadSales(admin: any, from: string, to: string, need: bool
       if (!falta) break
       if (falta === 'offer_code' && needOffers) throw new Error(OFFER_COLUMN_MISSING)
       if (falta === 'product_id' && needProducts) throw new Error(PRODUCT_COLUMN_MISSING)
+      if (falta === 'event_name' && needEvents) throw new Error(EVENT_COLUMN_MISSING)
       extras.splice(extras.indexOf(falta), 1); ({ data, error } = await page())
     }
     if (error) throw new Error(`telao_events: ${error.message}`)
@@ -110,7 +112,7 @@ export async function evaluateDraft(admin: any, d: CampaignDraft, today: string,
   const teams = (Object.keys(d.teams) as Team[]).filter(t => TEAMS.includes(t))
   const participants = await loadParticipants(admin, teams, scopeOf(d))
   const upto = d.ends_on < today ? d.ends_on : today
-  const [sales, closers] = upto >= d.starts_on ? await Promise.all([loadSales(admin, d.starts_on, upto, { offers: !!d.offer_codes?.length, products: !!d.product_ids?.length }), loadCloserRefs(admin)]) : [[], [] as CloserRef[]]
+  const [sales, closers] = upto >= d.starts_on ? await Promise.all([loadSales(admin, d.starts_on, upto, { offers: !!d.offer_codes?.length, products: !!d.product_ids?.length, events: !!eventSalesOnly(d) }), loadCloserRefs(admin)]) : [[], [] as CloserRef[]]
   return { ev: evaluate(d, participants, attributeSales(sales, participants, closers), today, spMinutes(now)), participants }
 }
 

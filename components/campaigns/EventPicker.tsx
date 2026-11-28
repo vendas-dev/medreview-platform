@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Check, ChevronDown, Search } from 'lucide-react'
 import { Avatar } from '@/app/(platform)/dashboard/eventos/shared'
-import { EVENT_MAX_CLOSERS, EVENT_NAME_MAX } from '@/lib/campaigns/event'
+import { EVENT_MAX_CLOSERS, EVENT_NAME_MAX, SALE_EVENT_MAX } from '@/lib/campaigns/event'
 import type { EventCfg, Team } from '@/lib/campaigns/types'
 import { Btn } from './ui'
 
@@ -10,7 +10,8 @@ import { Btn } from './ui'
 // Só OAO e R1 concorrem em campanhas. Marcar alguém aqui define quem participa E quem recebe os avisos da campanha.
 
 interface Cand { id: string; name: string; avatar_url: string | null; team: string | null; isCloser: boolean }
-interface Edition { id: string; name: string; start_date: string; end_date: string; closersCount: number }
+interface Edition { id: string; name: string; event_name?: string | null; start_date: string; end_date: string; closersCount: number }
+interface SaleEventName { name: string; count: number; last: string }
 const TEAM_UI: { key: Team; label: string; color: string }[] = [{ key: 'OAO', label: 'Time OAO', color: '#6366f1' }, { key: 'R1', label: 'Time R1', color: '#ec4899' }]
 const fmt = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
@@ -22,6 +23,7 @@ export function EventPicker({ value, onChange, onDates }: {
   onDates?: (start: string, end: string) => void
 }) {
   const [cands, setCands] = useState<Cand[] | null>(null)
+  const [saleEvents, setSaleEvents] = useState<SaleEventName[]>([])      // nomes de evento que aparecem nas vendas (sugestão para "só as vendas do evento")
   const [err, setErr] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -35,7 +37,7 @@ export function EventPicker({ value, onChange, onDates }: {
     let off = false
     fetch('/api/dashboard/event-goals/options', { cache: 'no-store' }).then(r => r.json()).then(j => {
       if (off) return
-      if (j?.error) setErr(j.error); else setCands((j.candidates ?? []) as Cand[])
+      if (j?.error) setErr(j.error); else { setCands((j.candidates ?? []) as Cand[]); setSaleEvents(Array.isArray(j.eventNames) ? (j.eventNames as SaleEventName[]) : []) }
     }).catch(() => !off && setErr('Não consegui carregar a lista de closers.'))
     return () => { off = true }
   }, [])
@@ -47,7 +49,10 @@ export function EventPicker({ value, onChange, onDates }: {
 
   const teamOf = (id: string): Team | null => { const t = String(cands?.find(c => c.id.toLowerCase() === id)?.team ?? '').trim().toUpperCase(); return t === 'OAO' || t === 'R1' ? t : null }
   const counts = (ids: string[]): Record<Team, number> => { const c: Record<Team, number> = { OAO: 0, R1: 0 }; for (const id of ids) { const t = teamOf(id); if (t) c[t]++ }; return c }
-  const emit = (closers: string[], name = value.name) => onChange({ name, closers: closers.slice(0, EVENT_MAX_CLOSERS) }, counts(closers))
+  const emit = (closers: string[], name = value.name, extra: Partial<EventCfg> = {}) => onChange({ ...value, ...extra, name, closers: closers.slice(0, EVENT_MAX_CLOSERS) }, counts(closers))      // ...value: mantém o modo das vendas (todas × só do evento)
+  const onlyEvent = value.scope === 'event'
+  const setScope = (scope: 'all' | 'event') => emit(value.closers, value.name, { scope, sale_event: value.sale_event ?? '' })
+  const setSaleEvent = (sale_event: string) => emit(value.closers, value.name, { scope: 'event', sale_event: sale_event.slice(0, SALE_EVENT_MAX) })
   const has = (id: string) => value.closers.includes(id.toLowerCase())
   const toggle = (id: string) => emit(has(id) ? value.closers.filter(x => x !== id.toLowerCase()) : [...value.closers, id.toLowerCase()])
 
@@ -70,7 +75,8 @@ export function EventPicker({ value, onChange, onDates }: {
       if (!r.ok || !j?.closers) { setEdsErr(j?.error ?? 'Não consegui abrir esse evento.'); return }
       const ids = (j.closers as { id: string }[]).map(c => String(c.id).toLowerCase())
       const name = String(j.edition?.name ?? e.name).slice(0, EVENT_NAME_MAX)
-      emit(ids, name)
+      const se = String(j.edition?.event_name ?? e.event_name ?? '').trim()      // o nome do evento como aparece nas vendas
+      emit(ids, name, se && !(value.sale_event ?? '').trim() ? { sale_event: se } : {})
       onDates?.(String(j.edition?.start_date ?? e.start_date).slice(0, 10), String(j.edition?.end_date ?? e.end_date).slice(0, 10))
       setEdsOpen(false)
     } catch { setEdsErr('Não consegui abrir esse evento.') } finally { setBusyEd(null) }
@@ -82,6 +88,41 @@ export function EventPicker({ value, onChange, onDates }: {
         <span className="cw-label" style={{ display: 'flex', justifyContent: 'space-between' }}>Nome do evento (opcional)<span style={{ fontWeight: 600, letterSpacing: 0, textTransform: 'none' }}>{value.name.length}/{EVENT_NAME_MAX}</span></span>
         <input className="cp-field" data-f="event-name" value={value.name} maxLength={EVENT_NAME_MAX} placeholder="Ex.: Congresso Brasileiro de Anestesiologia" onChange={e => emit(value.closers, e.target.value)} />
       </label>
+
+      <div className="cw-field" data-event-scope-box>
+        <span className="cw-label">Quais vendas contam?</span>
+        <div className="cw-choices cw-choices--2" role="group" aria-label="Quais vendas contam">
+          <button type="button" className="cp-opt cw-choice" aria-pressed={!onlyEvent} data-event-scope="all" onClick={() => setScope('all')}>
+            <span className="cw-choice-i"><span>🧾</span>Todas as vendas do closer</span><span className="cw-choice-d">Conta tudo o que o closer vender dentro das datas da campanha, seja ou não do evento.</span>
+            {!onlyEvent && <span className="cw-tick"><Check size={12} strokeWidth={3.5} /></span>}
+          </button>
+          <button type="button" className="cp-opt cw-choice" aria-pressed={onlyEvent} data-event-scope="event" onClick={() => setScope('event')}>
+            <span className="cw-choice-i"><span>🎯</span>Só as vendas deste evento</span><span className="cw-choice-d">Só entram as vendas marcadas com o nome do evento. Venda comum do mesmo closer não conta.</span>
+            {onlyEvent && <span className="cw-tick"><Check size={12} strokeWidth={3.5} /></span>}
+          </button>
+        </div>
+        {onlyEvent && (
+          <div data-event-sale-box style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+            <label className="cw-field">
+              <span className="cw-label" style={{ display: 'flex', justifyContent: 'space-between' }}>Nome do evento nas vendas<span style={{ fontWeight: 600, letterSpacing: 0, textTransform: 'none' }}>{(value.sale_event ?? '').length}/{SALE_EVENT_MAX}</span></span>
+              <input className="cp-field" data-f="sale-event" list="cw-sale-events" value={value.sale_event ?? ''} maxLength={SALE_EVENT_MAX} placeholder="Escolha abaixo ou digite o nome exato" onChange={e => setSaleEvent(e.target.value)} />
+              <datalist id="cw-sale-events">{saleEvents.map(s => <option key={s.name} value={s.name} />)}</datalist>
+            </label>
+            {saleEvents.length > 0 && (
+              <div data-sale-event-chips style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {saleEvents.slice(0, 8).map(s => (
+                  <button key={s.name} type="button" className="cp-opt" data-sale-event={s.name} aria-pressed={(value.sale_event ?? '').trim().toLowerCase() === s.name.trim().toLowerCase()} onClick={() => setSaleEvent(s.name)} style={{ padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 700 }}>
+                    {s.name} <small style={{ opacity: .65 }}>· {s.count} {s.count === 1 ? 'venda' : 'vendas'}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+            {!(value.sale_event ?? '').trim()
+              ? <p className="cw-note cw-note--warn" data-sale-event-empty>Escolha ou digite o evento. É o nome que aparece no campo “evento” das vendas (os mais recentes estão acima).</p>
+              : <p className="cw-note" data-sale-event-hint>Só contam vendas cujo evento seja “{(value.sale_event ?? '').trim()}” (maiúsculas e acentos não importam), dentro das datas da campanha.</p>}
+          </div>
+        )}
+      </div>
 
       <div className="cw-field">
         <span className="cw-label">Quem vai ao evento · {value.closers.length} {value.closers.length === 1 ? 'closer' : 'closers'}</span>

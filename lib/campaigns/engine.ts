@@ -1,6 +1,6 @@
 import { fmtBRL, normalizeName } from '@/lib/telao/format'
 import { MAX_OFFER_CODES, MAX_PRODUCT_IDS, isValidOfferCode, offerKey, offerMatches, offersLabel, saleMatchesFilter } from '@/lib/telao/offer'
-import { eventConfigKey, eventText, excludeConfigKey, validateEvent, validateExclude } from './event'
+import { eventConfigKey, eventText, excludeConfigKey, saleCountsForEvent, validateEvent, validateExclude } from './event'
 import { evalHourly, exactSpan, finishMessagesHourly, hourlyConfigKey, isExactHourly, hourlyMetricText, hourlyPrizeLine, howToWinHourly, SlotResult, slotPrizeForPos, spMinutes, validateHourly } from './hourly'
 import { finishMessagesTiers, howToWinTiers, tierStanding, tierTargetsKey, tiersText, TierStanding, validateTiers } from './tiers'
 import { CampaignDraft, Criterion, CRITERIA, criterionInfo, Phase, Team, TEAMS, TeamRule } from './types'
@@ -180,8 +180,9 @@ export interface SaleRow {
   is_self_checkout?: boolean | null; is_recurring?: boolean | null; installment_number?: number | null; sale_type?: string | null
   offer_code?: string | null
   product_id?: string | null
+  event_name?: string | null
 }
-export interface Credit { saleId: string; userId: string; at: string; value: number; vertical: string; recurring: boolean; offer?: string | null; product?: string | null }
+export interface Credit { saleId: string; userId: string; at: string; value: number; vertical: string; recurring: boolean; offer?: string | null; product?: string | null; eventName?: string | null }
 
 export function attributeSales(rows: SaleRow[], participants: Participant[], closers: CloserRef[]): Credit[] {
   const byUser = new Map(participants.map(p => [p.userId, p]))
@@ -202,7 +203,7 @@ export function attributeSales(rows: SaleRow[], participants: Participant[], clo
     if (r.event_type && r.event_type !== 'sale') continue
     if (r.value === null || r.value === undefined || !Number.isFinite(Number(r.value))) continue
     const recurring = r.is_recurring === true && (r.installment_number ?? 1) > 1 || r.sale_type === 'recorrente'
-    const base = { saleId: r.id, at: r.occurred_at, value: Number(r.value), vertical: r.vertical, recurring, offer: r.offer_code ?? null, product: r.product_id ?? null }
+    const base = { saleId: r.id, at: r.occurred_at, value: Number(r.value), vertical: r.vertical, recurring, offer: r.offer_code ?? null, product: r.product_id ?? null, eventName: r.event_name ?? null }
     const main = r.is_self_checkout ? null : resolve(r.closer_id, r.closer_hubspot_id, r.closer_name)
     if (main) out.push({ ...base, userId: main })
     const co = resolve(r.co_closer_id, r.co_closer_hubspot_id, null)        // transferência: quem recebeu o crédito soma também
@@ -236,6 +237,7 @@ export function evaluate(d: CampaignDraft, participants: Participant[], credits:
     if (day < d.starts_on || day > d.ends_on) return false
     if (c.recurring && !d.count_recurring) return false
     if (d.verticals && d.verticals.length && !d.verticals.includes(c.vertical)) return false
+    if (!saleCountsForEvent(d, c.eventName)) return false      // campanha de evento no modo "só as vendas do evento": venda de outro evento (ou sem evento) não conta
     if (!hasProductFilter && hasOfferFilter && !offerMatches(d.offer_codes, c.offer)) return false      // só ofertas: critério CONTÉM (campo da venda pode ter 2 códigos separados por ;). Sem código ou de outra oferta não conta
     if (hasProductFilter && !saleMatchesFilter(d, { offer: c.offer, product: c.product })) return false      // com produto: só produto, ou produto + oferta pela condição E/OU
     return true
