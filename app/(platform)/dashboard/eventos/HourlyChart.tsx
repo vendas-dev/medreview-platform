@@ -87,6 +87,9 @@ export function HourlyChart({ data, scope, goal, fill }: { data: LiveData; scope
   const rowsHover = hv === null ? [] : series.map(sr => ({ s: sr, c: compara(inp, sr.day, hv) })).filter(r => r.c.cur !== null).sort((a, b) => (b.c.cur ?? 0) - (a.c.cur ?? 0))
   const tipLeft = hv === null ? 0 : Math.min(Math.max(x(hv) + 14, 8), Math.max(W - 250, 8))
   const respDay = dia ?? liveDay ?? data.days[data.days.length - 1]
+  // receita por forma de pagamento (Hotmart × maquininha) do que o gráfico mostra: o dia escolhido ou o evento todo
+  const pp = data.actual.payments, pay = pp ? (dia ? pp.byDay[dia] : { hotmart: pp.hotmart, maquininha: pp.maquininha }) : null
+  const temPay = !fill && !!pay && pay.hotmart.count + pay.maquininha.count > 0   // na tela cheia o resumo fica no topo (PayMini), não aqui
   return (
     <div className={`hc${fill ? ' hc-fill' : ''}`} data-testid="hourly-chart" style={{ ...cardStyle, padding: fill ? '12px 16px' : 'clamp(12px,1.6vw,18px)' }}>
       <style>{HC_CSS}</style>
@@ -135,6 +138,7 @@ export function HourlyChart({ data, scope, goal, fill }: { data: LiveData; scope
       <div className="hc-legend" aria-hidden>
         {series.map(sr => <span key={sr.day}><i style={sr.dash ? { backgroundImage: `repeating-linear-gradient(90deg,${sr.cor} 0 5px,transparent 5px 9px)` } : { background: sr.cor }} />{sr.label}{estadoDia(inp, sr.day) === 'ao-vivo' ? ' · hoje' : ''}</span>)}
         {metaDentro !== null && <span><i className="hc-ml" />meta do dia</span>}
+        {temPay && pay && <span className="hc-pay" data-testid="pagamentos" title="Receita por forma de pagamento (Hotmart × maquininha do evento)">Hotmart <b>{brlCompact(pay.hotmart.value)}</b> · Maquininha <b>{brlCompact(pay.maquininha.value)}</b></span>}
         {metaFora !== null && <span title="A meta está acima da escala atual">meta do dia {brlCompact(metaFora)} (acima da escala)</span>}
       </div>
     </div>
@@ -200,6 +204,7 @@ const HC_CSS = `
 .hc-tr u{text-decoration:none;font-size:9.5px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;padding:1px 6px;border-radius:999px;background:var(--ev-a,#ec4899);color:#fff}
 .hc-pill{font-style:normal;font-size:11px;font-weight:900;padding:2px 8px;border-radius:999px;color:var(--tc);background:color-mix(in srgb,var(--tc) 16%,transparent);font-variant-numeric:tabular-nums;white-space:nowrap}
 .hc-tr .hc-pill{flex-basis:100%;width:fit-content;margin-left:18px}.hc-note{font-size:11px;color:var(--muted-foreground)}
+.hc-pay{margin-left:auto;font-size:11.5px;white-space:nowrap}.hc-pay b{color:var(--foreground);font-weight:800;font-variant-numeric:tabular-nums}
 .hc-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12px;color:var(--muted-foreground);font-weight:600}.hc-legend span{display:inline-flex;align-items:center;gap:7px}.hc-legend i{width:18px;height:4px;border-radius:2px;display:inline-block}.hc-ml{background:repeating-linear-gradient(90deg,#f59e0b 0 6px,transparent 6px 10px)!important}
 .ds{margin-top:10px;position:relative}.ds-empty{height:62px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted-foreground);border:1px dashed var(--border);border-radius:12px}
 .ds-cap{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;justify-content:space-between;margin-top:6px;font-size:11.5px;color:var(--muted-foreground);font-weight:600;font-variant-numeric:tabular-nums}.ds-cap b{color:var(--foreground)}

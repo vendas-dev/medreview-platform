@@ -1,0 +1,9 @@
+{
+ "criados": [
+  "lib/telao/maquininha.ts",
+  "tests/unit/telao_maquininha.test.ts"
+ ],
+ "salvos": [
+  "app/api/public/events/route.ts"
+ ]
+}

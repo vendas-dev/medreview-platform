@@ -24,6 +24,8 @@ export interface LiveData {
     recent: { id?: string | number | null; value: number; closer_id: string | null; occurred_at: string; product: string | null }[]
     /** Receita e nº de vendas por hora de Brasília (24 valores) de cada dia do evento. Ausente = sem detalhe por hora. */
     hourly?: Record<string, number[]>; hourlyN?: Record<string, number[]>
+    /** Hotmart × maquininha (ausente em respostas antigas). */
+    payments?: { maquininha: Bucket; hotmart: Bucket; byDay: Record<string, { maquininha: Bucket; hotmart: Bucket }> }
   }
 }
 export interface EditionSummary {

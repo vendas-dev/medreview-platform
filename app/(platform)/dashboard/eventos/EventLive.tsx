@@ -419,6 +419,22 @@ function LiveSkeleton() {
 
 // ══ TELA CHEIA: tudo numa tela só, parado, centrado e escalado para o tamanho da tela (sem rolagem) ════════════════════════════
 type FullView = { day: string | null; value: number; count: number; goal: number | null; pct: number | null; rows: { c: Closer; v: number; n: number; g: number | null; pct: number | null }[]; products: { name: string; value: number; count: number }[] }
+/** Tela cheia: resumo pequeno da receita Hotmart × maquininha, no canto do topo (não ocupa espaço do layout fixo). Some se não houver venda. */
+function PayMini({ data, day }: { data: LiveData; day: string | null }) {
+  const pp = data.actual.payments, p = pp ? (day ? pp.byDay[day] : pp) : null
+  if (!p) return null
+  const h = p.hotmart.value, m = p.maquininha.value, tot = h + m
+  if (p.hotmart.count + p.maquininha.count === 0 || tot <= 0) return null
+  const ph = Math.round((h / tot) * 100)
+  return (
+    <div data-testid="pagamentos-mini" title="Receita por forma de pagamento: Hotmart × maquininha do evento" style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'var(--muted-foreground)', padding: '6px 12px', borderRadius: 999, border: '1px solid var(--border)', whiteSpace: 'nowrap' }}>
+      <span>Hotmart <b style={{ color: 'var(--foreground)', fontVariantNumeric: 'tabular-nums' }}>{brlCompact(h)}</b> <small>{ph}%</small></span>
+      <span aria-hidden style={{ width: 44, height: 5, borderRadius: 99, overflow: 'hidden', display: 'inline-flex', background: 'color-mix(in srgb,var(--foreground) 10%,transparent)' }}><i style={{ width: `${ph}%`, background: PURPLE }} /><i style={{ width: `${100 - ph}%`, background: PINK }} /></span>
+      <span>Maquininha <b style={{ color: 'var(--foreground)', fontVariantNumeric: 'tabular-nums' }}>{brlCompact(m)}</b> <small>{100 - ph}%</small></span>
+    </div>
+  )
+}
+
 function FullDash({ z, data, view, scope, theme, hit, remaining, ticket, heroFlash, offline, err, onExit, tabs }: {
   z: number; data: LiveData; view: FullView; scope: string; theme: EventTheme; hit: boolean; remaining: number | null; ticket: number
   heroFlash: { k: number; delta: number } | null | undefined; offline: boolean; err: string | null; onExit: () => void; tabs: React.ReactNode
@@ -441,6 +457,7 @@ function FullDash({ z, data, view, scope, theme, hit, remaining, ticket, heroFla
           <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>{fmtRange(edition.start_date, edition.end_date)} · horário de Brasília{edition.vertical ? ` · ${theme.label}` : ''}</div>
         </div>
         <div style={{ flex: 1 }} />
+        <PayMini data={data} day={view.day} />
         {offline && <span title={err ?? ''} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: GOLD, fontWeight: 600 }}><WifiOff size={14} /> reconectando…</span>}
         <button className="ev-btn" onClick={onExit} style={{ ...btnGhost, display: 'inline-flex', alignItems: 'center', gap: 6 }}><Minimize2 size={14} /> Sair</button>
       </header>

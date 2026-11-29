@@ -24,7 +24,14 @@ export interface SaleRow {
   id?: string | number; value: number | string | null; event_name: string | null
   closer_id: string | null; closer_hubspot_id: string | null; is_self_checkout: boolean | null
   occurred_at: string; is_refunded?: boolean | null; product?: string | null
+  transaction_id?: string | null; maquininha?: boolean | null
 }
+
+/** Pagamento na MAQUININHA do evento: o HP dela tem só 5 ou 6 caracteres depois do "HP" (ex.: HP641157, HPGEDQH6); o da Hotmart tem 10 dígitos.
+ *  O campo `maquininha` do banco (true/false), quando preenchido, manda; vazio (null) vale o formato do HP. */
+export const MAQUININHA_RE = /^HP[0-9A-Z]{5,6}$/i
+export const isMaquininha = (r: { maquininha?: boolean | null; transaction_id?: string | null }): boolean =>
+  typeof r.maquininha === 'boolean' ? r.maquininha : MAQUININHA_RE.test((r.transaction_id ?? '').trim())
 
 export const normName = (s: string | null | undefined) =>
   (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
@@ -76,6 +83,7 @@ export function belongsToEdition(day: string, edition: EditionRow, all: EditionR
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000)
 
 export interface Bucket { value: number; count: number }
+export interface PaySplit { maquininha: Bucket; hotmart: Bucket }
 const add = (b: Bucket, v: number) => { b.value += v; b.count += 1 }
 const empty = (): Bucket => ({ value: 0, count: 0 })
 
@@ -92,6 +100,8 @@ export interface Actuals {
   recent: { id: string | number | null; value: number; closer_id: string | null; occurred_at: string; product: string | null }[]
   /** Receita (hourly) e nº de vendas (hourlyN) de cada HORA de Brasília (0 a 23), por dia do evento: alimenta o acumulado por hora. */
   hourly: Record<string, number[]>; hourlyN: Record<string, number[]>
+  /** Pagamentos do evento separados: Hotmart (link/checkout) × maquininha (no evento). `byDay` só tem os dias cadastrados. */
+  payments: PaySplit & { byDay: Record<string, PaySplit> }
 }
 export const RECENT_MAX = 60
 const SPH = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' })
@@ -103,9 +113,9 @@ export function aggregate(rows: SaleRow[], edition: EditionRow, roster: RosterCl
   const hub = new Map<string, string>(); const ids = new Map<string, string>()
   for (const c of roster) { if (c.hubspot_id?.trim()) hub.set(c.hubspot_id.trim(), c.id); ids.set(c.id, c.id) }
 
-  const a: Actuals = { total: empty(), byDay: {}, outside: empty(), byCloser: {}, others: empty(), products: [], recent: [], hourly: {}, hourlyN: {} }
+  const a: Actuals = { total: empty(), byDay: {}, outside: empty(), byCloser: {}, others: empty(), products: [], recent: [], hourly: {}, hourlyN: {}, payments: { maquininha: empty(), hotmart: empty(), byDay: {} } }
   const prod = new Map<string, ProductRow>()
-  for (const d of days) { a.byDay[d] = empty(); a.hourly[d] = new Array(24).fill(0); a.hourlyN[d] = new Array(24).fill(0) }
+  for (const d of days) { a.payments.byDay[d] = { maquininha: empty(), hotmart: empty() }; a.byDay[d] = empty(); a.hourly[d] = new Array(24).fill(0); a.hourlyN[d] = new Array(24).fill(0) }
   for (const c of roster) { a.byCloser[c.id] = { ...empty(), byDay: Object.fromEntries(days.map(d => [d, empty()])) } }
 
   const counted: { r: SaleRow; v: number; cid: string | null }[] = []
@@ -120,6 +130,8 @@ export function aggregate(rows: SaleRow[], edition: EditionRow, roster: RosterCl
       cid = (h && hub.get(h)) || (r.closer_id && ids.get(r.closer_id)) || null
     }
     add(a.total, v)
+    const via = isMaquininha(r) ? 'maquininha' : 'hotmart'
+    add(a.payments[via], v); if (daySet.has(day)) add(a.payments.byDay[day][via], v)
     if (daySet.has(day)) { add(a.byDay[day], v); const hh = hourInSaoPaulo(r.occurred_at); a.hourly[day][hh] += v; a.hourlyN[day][hh] += 1 } else add(a.outside, v)
     if (cid) { add(a.byCloser[cid], v); if (daySet.has(day)) add(a.byCloser[cid].byDay[day], v) }
     else add(a.others, v)

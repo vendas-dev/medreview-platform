@@ -1,0 +1,12 @@
+{
+ "criados": [
+  "tests/unit/event_pagamentos.test.ts",
+  "sql/migration-maquininha.sql"
+ ],
+ "salvos": [
+  "lib/dashboard/eventGoalsCore.ts",
+  "lib/dashboard/eventGoals.ts",
+  "app/(platform)/dashboard/eventos/shared.tsx",
+  "app/(platform)/dashboard/eventos/EventLive.tsx"
+ ]
+}

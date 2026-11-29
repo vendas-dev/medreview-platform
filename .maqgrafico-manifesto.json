@@ -1,0 +1,7 @@
+{
+ "criados": [],
+ "salvos": [
+  "app/(platform)/dashboard/eventos/EventLive.tsx",
+  "app/(platform)/dashboard/eventos/HourlyChart.tsx"
+ ]
+}

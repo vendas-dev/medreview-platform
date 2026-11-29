@@ -19,17 +19,22 @@ async function paged<T>(build: (from: number, to: number) => any): Promise<T[]> 
   return out
 }
 
-const SALE_COLS = 'id, value, event_name, closer_id, closer_hubspot_id, is_self_checkout, occurred_at, is_refunded, product'
+const SALE_COLS = 'id, value, event_name, closer_id, closer_hubspot_id, is_self_checkout, occurred_at, is_refunded, product, transaction_id'
+const SALE_COLS_MAQ = SALE_COLS + ', maquininha'   // a coluna nova é opcional: sem ela (SQL ainda não rodado) o painel continua e usa só o formato do HP
 
 /** Vendas com nome de evento preenchido na janela (dia -1 … +10 em torno do evento, horário de SP: vendas tardias do mesmo evento contam por até 10 dias após o fim). */
 async function fetchSales(admin: Admin, from: string, to: string): Promise<SaleRow[]> {
   const start = dayBoundsSaoPaulo(addDaysToDateStr(from, -1)).start
   const end = dayBoundsSaoPaulo(addDaysToDateStr(to, POST_EVENT_DAYS)).end
-  return paged<SaleRow>((a, b) =>
-    admin.from('telao_events').select(SALE_COLS)
+  const busca = (cols: string) => paged<SaleRow>((a, b) =>
+    admin.from('telao_events').select(cols)
       .eq('event_type', 'sale').not('event_name', 'is', null)
       .gte('occurred_at', start).lte('occurred_at', end)
       .order('occurred_at', { ascending: true }).order('id', { ascending: true }).range(a, b))
+  try { return await busca(SALE_COLS_MAQ) } catch (e: any) {
+    if (/maquininha/i.test(String(e?.message))) return busca(SALE_COLS)   // coluna ainda não existe: segue sem ela
+    throw e
+  }
 }
 
 async function rosterOf(admin: Admin, editionIds: string[]): Promise<Record<string, RosterCloser[]>> {
