@@ -1,0 +1,11 @@
+{
+ "criados": [
+  "lib/telao/somTetra.ts",
+  "tests/unit/somtetra.test.ts",
+  "tests/unit/somtetra_arquivo.test.ts"
+ ],
+ "salvos": [
+  "app/(platform)/telao/LiveWall.tsx",
+  "app/(platform)/telao-completo/animations.tsx"
+ ]
+}
