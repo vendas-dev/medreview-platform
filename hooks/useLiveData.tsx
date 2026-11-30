@@ -101,11 +101,11 @@ export function LiveDataProvider({ children }: { children: React.ReactNode }) {
     // Receita mensal — PAGINADA: o Supabase entrega no máximo 1.000 linhas por consulta e corta em silêncio;
     // num mês forte (Black, vestibular…) passa disso e a receita do mês ficava menor do que a real.
     // Pede de 1.000 em 1.000 e só para quando vem uma página vazia.
-    const monthData: { value: number | null; vertical: string }[] = []
+    const monthData: { value: number | null; vertical: string; occurred_at: string }[] = []
     for (let from = 0, page = 0; page < 200; page++) {
       const { data: pageRows } = await supabase
         .from('telao_events')
-        .select('value, vertical')
+        .select('value, vertical, occurred_at')
         .eq('event_type', 'sale')
         .gte('occurred_at', monthStart())
         .not('value', 'is', null)
@@ -113,20 +113,25 @@ export function LiveDataProvider({ children }: { children: React.ReactNode }) {
         .order('id', { ascending: true })
         .range(from, from + 999)
       if (!pageRows || pageRows.length === 0) break
-      monthData.push(...(pageRows as { value: number | null; vertical: string }[]))
+      monthData.push(...(pageRows as { value: number | null; vertical: string; occurred_at: string }[]))
       from += pageRows.length
     }
 
     const mr: MonthRevenue = { overall: 0, byVertical: {} as Record<VerticalId, number> }
+    // Vendido HOJE (geral e por vertical): a meta do dia parte do que faltava ao COMEÇAR o dia, então as vendas de hoje não podem sair dela.
+    const inicioHoje = new Date(todayStart()).getTime()
+    const hoje: { overall: number; byVertical: Record<string, number> } = { overall: 0, byVertical: {} }
     for (const row of (monthData ?? [])) {
       const v = row.value ?? 0
       mr.overall += v
       const vk = row.vertical as VerticalId
       mr.byVertical[vk] = (mr.byVertical[vk] ?? 0) + v
+      if (new Date(row.occurred_at).getTime() >= inicioHoje) { hoje.overall += v; hoje.byVertical[vk] = (hoje.byVertical[vk] ?? 0) + v }
     }
 
-    // Meta do dia = (meta mensal − já realizado no mês) ÷ dias restantes
-    // (incluindo hoje) — não é uma divisão fixa por 30, ela "respira" com o
+    // Meta do dia = (meta mensal − realizado ATÉ ONTEM) ÷ dias restantes
+    // (incluindo hoje) — as vendas de hoje não saem da meta de hoje (senão
+    // elas contam duas vezes: no que falta e no que já foi feito) — não é uma divisão fixa por 30, ela "respira" com o
     // ritmo real: atrasou, a meta diária sobe; adiantou, desce. Dá o norte
     // de quanto precisa vender HOJE pra continuar no caminho de bater a meta.
     const todaySP = todayInSaoPaulo()
@@ -145,13 +150,13 @@ export function LiveDataProvider({ children }: { children: React.ReactNode }) {
     const metaGeralMensal = goalMap['geral'] ?? 0
     if (metaGeralMensal > 0) {
       synthGoals.push({ id: 'geral-month', period: 'month', period_key: monthKeyStr, vertical: null, target_value: metaGeralMensal } as unknown as Goal)
-      synthGoals.push({ id: 'geral-day',   period: 'day',   period_key: todayKey(),  vertical: null, target_value: metaDoDia(metaGeralMensal, mr.overall) } as unknown as Goal)
+      synthGoals.push({ id: 'geral-day',   period: 'day',   period_key: todayKey(),  vertical: null, target_value: metaDoDia(metaGeralMensal, mr.overall - hoje.overall) } as unknown as Goal)
     }
     for (const [label, key] of Object.entries(VERT_LABEL_TO_KEY)) {
       const metaVert = goalMap[label] ?? 0
       if (metaVert <= 0) continue
       synthGoals.push({ id: `${key}-month`, period: 'month', period_key: monthKeyStr, vertical: key, target_value: metaVert } as unknown as Goal)
-      synthGoals.push({ id: `${key}-day`,   period: 'day',   period_key: todayKey(),  vertical: key, target_value: metaDoDia(metaVert, mr.byVertical[key] ?? 0) } as unknown as Goal)
+      synthGoals.push({ id: `${key}-day`,   period: 'day',   period_key: todayKey(),  vertical: key, target_value: metaDoDia(metaVert, (mr.byVertical[key] ?? 0) - (hoje.byVertical[key] ?? 0)) } as unknown as Goal)
     }
 
     const evs = (eventsData ?? []) as TelaoEvent[]
