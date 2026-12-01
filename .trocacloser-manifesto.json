@@ -1,0 +1,9 @@
+{
+ "criados": [
+  "lib/vendas/transferencia.ts",
+  "tests/unit/transferencia.test.ts"
+ ],
+ "salvos": [
+  "app/api/public/transfer-sale/route.ts"
+ ]
+}

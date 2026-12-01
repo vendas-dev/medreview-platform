@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
+import { planejarTransferencia } from '@/lib/vendas/transferencia'
 
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
@@ -57,11 +58,15 @@ async function findCloserIdentities(admin: any, identifier: string) {
 //    → CORRIGE: vira venda do closer indicado, grava em closer_id (exige
 //    existir em "closers"). Não é duplicata, é o mesmo negócio, só com a
 //    atribuição certa agora.
-//  - Se a venda já tinha um "dono" (embaixador ou outro closer) → SOMA:
-//    grava co_closer_id (exige existir em "profiles"), mantendo a
-//    atribuição original intacta. Uma linha só no banco — o total da
-//    empresa nunca dobra, mas cada estatística "por closer" passa a contar
-//    pra os dois.
+//  - Se a venda já tem um CLOSER como principal e vem OUTRO closer → TROCA:
+//    o closer indicado vira o principal (closer_id/closer_hubspot_id/
+//    closer_name) e o co-closer antigo é limpo. NÃO vira venda conjunta.
+//    Se o indicado já é o principal, não muda nada (aviso repetido é inofensivo).
+//  - Se a venda é de EMBAIXADOR → SOMA: grava co_closer_id (exige existir em
+//    "profiles"), mantendo a atribuição original intacta. Uma linha só no
+//    banco — o total da empresa nunca dobra, mas cada estatística "por
+//    closer" passa a contar pra os dois.
+//  (a decisão está em lib/vendas/transferencia.ts, testada caso a caso)
 //
 // Se a venda for recorrente (subscription_id preenchido), a decisão fica
 // "em pé" numa tabela separada (subscription_transfers) — assim, quando
@@ -95,25 +100,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Closer não encontrado com o hubspot_id "${coCloserId}" (nem em profiles, nem em closers).` }, { status: 404, headers: CORS })
   }
 
-  const isCorrection = (sale as any).is_self_checkout === true
-  const now = new Date().toISOString()
-
-  const updates: Record<string, unknown> = { transferred_at: now, transfer_reason: reason }
-  if (isCorrection) {
-    if (!closer.closerId) {
-      return NextResponse.json({ error: `Closer com hubspot_id "${coCloserId}" não está cadastrado na tabela "closers" — necessário pra corrigir uma venda self-checkout (closer_id exige existir ali).` }, { status: 404, headers: CORS })
-    }
-    updates.is_self_checkout  = false
-    updates.seller_type       = 'closer'
-    updates.closer_id         = closer.closerId
-    updates.closer_hubspot_id = closer.hubspotId
-  } else {
-    if (!closer.profileId) {
-      return NextResponse.json({ error: `Closer com hubspot_id "${coCloserId}" não está cadastrado na tabela "profiles" — necessário pra co-atribuir a venda (co_closer_id exige existir ali).` }, { status: 404, headers: CORS })
-    }
-    updates.co_closer_id         = closer.profileId
-    updates.co_closer_hubspot_id = closer.hubspotId
+  const plano = planejarTransferencia(sale as any, closer)
+  if (plano.erro === 'closers') {
+    return NextResponse.json({ error: `Closer com hubspot_id "${coCloserId}" não está cadastrado na tabela "closers" — necessário pra corrigir uma venda self-checkout (closer_id exige existir ali).` }, { status: 404, headers: CORS })
   }
+  if (plano.erro === 'profiles') {
+    return NextResponse.json({ error: `Closer com hubspot_id "${coCloserId}" não está cadastrado na tabela "profiles" — necessário pra co-atribuir a venda (co_closer_id exige existir ali).` }, { status: 404, headers: CORS })
+  }
+  // o closer indicado já é o principal: nada a gravar (não mexe nem em transferred_at)
+  if (plano.modo === 'unchanged') {
+    return NextResponse.json({ success: true, mode: 'unchanged', sale_id: (sale as any).id, co_closer: closer.name, subscription_rule_created: false }, { headers: CORS })
+  }
+  const isCorrection = plano.modo === 'correct' || plano.modo === 'swap'   // nos dois a atribuição é CORRIGIDA/TROCADA (principal muda); só 'co_closer' soma
+  const now = new Date().toISOString()
+  const updates: Record<string, unknown> = { transferred_at: now, transfer_reason: reason, ...plano.updates }
 
   const { error: updateError } = await admin.from('telao_events').update(updates).eq('id', (sale as any).id)
   if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500, headers: CORS })
@@ -138,7 +138,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     success: true,
-    mode: isCorrection ? 'correct' : 'co_closer',
+    mode: plano.modo,
     sale_id: (sale as any).id,
     co_closer: closer.name,
     subscription_rule_created: subscriptionRuleCreated,
