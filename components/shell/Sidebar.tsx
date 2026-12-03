@@ -13,19 +13,18 @@ import {
 import { SalesOpsAiIcon } from '@/components/shell/SalesOpsAiIcon'
 import { logout } from '@/app/(auth)/login/actions'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
-import { canAccessModule } from '@/lib/rbac/permissions'
+import { filterNav } from '@/lib/rbac/navFilter'
 import { useTheme } from '@/components/ThemeProvider'
 import { MedLogoSVG } from '@/components/MedLogo'
 import { usePresence } from '@/hooks/usePresence'
 import { useTrocasBadge } from '@/lib/vendas/useTrocasBadge'
 import { Table2 as IconeVendasGerais } from 'lucide-react'
 import { useActiveModuleKeys, useActiveModules } from '@/hooks/useModules'
-import type { ModuleKey } from '@/types/database'
 
-interface NavChild { key?: string; label: string; icon: any; href: string; always?: boolean; staticLabel?: boolean; children?: NavChild[]; badge?: number }
-interface NavItem  { key: string; label: string; icon: any; href: string; always?: boolean; adminOnly?: boolean; collapsedLink?: boolean; children?: NavChild[]; badge?: number }
+interface NavChild { key?: string; mod?: string; label: string; icon: any; href: string; always?: boolean; staticLabel?: boolean; children?: NavChild[]; badge?: number }
+interface NavItem  { key: string; mod?: string; label: string; icon: any; href: string; always?: boolean; adminOnly?: boolean; collapsedLink?: boolean; children?: NavChild[]; badge?: number }
 
-const buildNav = (isAdmin: boolean, trocasPendentes = 0): NavItem[] => [
+export const buildNav = (isAdmin: boolean, trocasPendentes = 0): NavItem[] => [
   // Dashboard — pro SUPERADMIN vira uma categoria com 3 visões da mesma página
   // (/dashboard?view=…). "Dados Gerais" é o /dashboard puro, então qualquer
   // link antigo pra /dashboard continua caindo nele. Pro usuário/closer o
@@ -34,67 +33,67 @@ const buildNav = (isAdmin: boolean, trocasPendentes = 0): NavItem[] => [
   // pro /dashboard — uma categoria recolhida não tem onde abrir o submenu.
   isAdmin
     ? {
-        key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard', always: true, collapsedLink: true,
+        key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard', collapsedLink: true,
         children: [
-          { label: 'Dados Gerais', icon: LayoutDashboard, href: '/dashboard' },
-          { label: 'Forecast',     icon: TrendingUp,      href: '/dashboard?view=forecast' },
-          { label: 'Eventos',      icon: PartyPopper,     href: '/dashboard?view=eventos' },
+          { mod: 'dashboard', label: 'Dados Gerais', icon: LayoutDashboard, href: '/dashboard' },
+          { mod: 'dashboard-forecast', label: 'Forecast',     icon: TrendingUp,      href: '/dashboard?view=forecast' },
+          { mod: 'dashboard-eventos', label: 'Eventos',      icon: PartyPopper,     href: '/dashboard?view=eventos' },
         ],
       } as NavItem
-    : { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard', always: true },
+    : { key: 'dashboard', mod: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
   // Vendas — logo abaixo do Dashboard. CLOSER: "Minhas Vendas" e "Trocas de Venda". SUPERADMIN: a seção "Vendas" (Vendas Individuais · Trocas de Venda),
   // com o número de pedidos de troca PENDENTES (o mesmo estilo do sininho).
   ...(isAdmin
     ? [{
-        key: 'vendas', label: 'Vendas', icon: Receipt, href: '/admin/vendas', always: true, collapsedLink: true, staticLabel: true, badge: trocasPendentes,
+        key: 'vendas', label: 'Vendas', icon: Receipt, href: '/admin/vendas', collapsedLink: true, staticLabel: true, badge: trocasPendentes,
         children: [
-          { label: 'Vendas Gerais', icon: IconeVendasGerais, href: '/admin/vendas/gerais' },
-          { label: 'Vendas Individuais', icon: Users, href: '/admin/vendas' },
-          { label: 'Trocas de Venda', icon: Repeat2, href: '/admin/vendas/trocas', badge: trocasPendentes },
+          { mod: 'vendas-gerais', label: 'Vendas Gerais', icon: IconeVendasGerais, href: '/admin/vendas/gerais' },
+          { mod: 'vendas-individuais', label: 'Vendas Individuais', icon: Users, href: '/admin/vendas' },
+          { mod: 'trocas-venda', label: 'Trocas de Venda', icon: Repeat2, href: '/admin/vendas/trocas', badge: trocasPendentes },
         ],
       } as NavItem]
     : [
-        { key: 'minhas-vendas', label: 'Minhas Vendas', icon: Receipt, href: '/vendas', always: true, staticLabel: true } as NavItem,
-        { key: 'trocas-venda', label: 'Trocas de Venda', icon: Repeat2, href: '/vendas/trocas', always: true, staticLabel: true } as NavItem,
+        { key: 'minhas-vendas', mod: 'minhas-vendas', label: 'Minhas Vendas', icon: Receipt, href: '/vendas', staticLabel: true } as NavItem,
+        { key: 'trocas-venda', mod: 'trocas-venda', label: 'Trocas de Venda', icon: Repeat2, href: '/vendas/trocas', staticLabel: true } as NavItem,
       ]),
   // Medy — fora do Onboarding, logo abaixo do Dashboard (superadmin e usuário):
   // é o acesso mais usado no dia a dia, então não fica escondido numa categoria.
-  { key: 'medy', label: 'Medy', icon: Bot, href: '/onboarding/copilot', always: true },
+  { key: 'medy', mod: 'medy', label: 'Medy', icon: Bot, href: '/onboarding/copilot' },
   {
-    key: 'onboarding', label: 'Onboarding', icon: GraduationCap, href: '/onboarding', always: true,
+    key: 'onboarding', label: 'Onboarding', icon: GraduationCap, href: '/onboarding',
     children: isAdmin ? [
-      { label: 'Visão geral', icon: Home,           href: '/onboarding' },
-      { label: 'Trilha',      icon: List,           href: '/onboarding/trilha' },
-      { label: 'Videoaulas',  icon: Video,          href: '/onboarding/videoaulas' },
-      { label: 'Config. IA',  icon: Bot,            href: '/onboarding/config' },
-      { label: 'Dashboard',   icon: BarChart2,      href: '/onboarding/dashboard' },
-      { label: 'Simulados',   icon: FlaskConical,   href: '/admin/simulados' },
+      { mod: 'onboarding', label: 'Visão geral', icon: Home,           href: '/onboarding' },
+      { mod: 'onboarding', label: 'Trilha',      icon: List,           href: '/onboarding/trilha' },
+      { mod: 'onboarding', label: 'Videoaulas',  icon: Video,          href: '/onboarding/videoaulas' },
+      { mod: 'onboarding-config', label: 'Config. IA',  icon: Bot,            href: '/onboarding/config' },
+      { mod: 'onboarding-dashboard', label: 'Dashboard',   icon: BarChart2,      href: '/onboarding/dashboard' },
+      { mod: 'onboarding-simulados', label: 'Simulados',   icon: FlaskConical,   href: '/admin/simulados' },
     ] : [
-      { label: 'Início',         icon: Home,          href: '/onboarding' },
-      { label: 'Minha Trilha',   icon: List,          href: '/onboarding/trilha' },
-      { label: 'Videoaulas',     icon: Video,         href: '/onboarding/videoaulas' },
-      { label: 'Meu Progresso',  icon: TrendingUp,    href: '/onboarding/progresso' },
-      { label: 'Simulado Final', icon: FlaskConical,  href: '/onboarding/simulado' },
+      { mod: 'onboarding', label: 'Início',         icon: Home,          href: '/onboarding' },
+      { mod: 'onboarding', label: 'Minha Trilha',   icon: List,          href: '/onboarding/trilha' },
+      { mod: 'onboarding', label: 'Videoaulas',     icon: Video,         href: '/onboarding/videoaulas' },
+      { mod: 'onboarding', label: 'Meu Progresso',  icon: TrendingUp,    href: '/onboarding/progresso' },
+      { mod: 'onboarding', label: 'Simulado Final', icon: FlaskConical,  href: '/onboarding/simulado' },
     ],
   },
   // ── Ferramentas — agrupa tudo que antes ficava solto na raiz do menu.
   // Cada item carrega sua própria key de módulo, então é filtrado
   // individualmente (some sozinho se não estiver liberado pro usuário).
   {
-    key: 'ferramentas', label: 'Ferramentas', icon: Zap, href: '/ferramentas', always: true,
+    key: 'ferramentas', label: 'Ferramentas', icon: Zap, href: '/ferramentas',
     children: [
-      { key: 'telao',        label: 'Telão',          icon: Monitor,      href: '/telao' },
+      { key: 'telao', mod: 'telao',        label: 'Telão',          icon: Monitor,      href: '/telao' },
       // Visão dos fundadores (histórico/acumulado) — só superadmin. A página também barra quem não for.
-      ...(isAdmin ? [{ key: 'telao-completo', label: 'Telão Completo', icon: MonitorPlay, href: '/telao-completo', always: true }] : []),
-      { key: 'calculadora',  label: 'Calculadora',    icon: Calculator,   href: '/calculadora' },
-      { key: 'calculadora2', label: 'Calculadora 2',  icon: Calculator,   href: '/calculadora2' },
-      { key: 'milestones',   label: 'Milestones',     icon: CalendarDays, href: '/milestones', always: true },
-      { key: 'disparos',     label: 'Disparos',       icon: Send,         href: '/disparos' },
-      { key: 'disparos',     label: 'Links',          icon: Link2,        href: '/disparos/links', staticLabel: true },
-      { key: 'templates',    label: 'Templates',      icon: FileText,     href: '/templates',  always: true },
-      { key: 'medmidia',     label: 'MedMídia',       icon: ImageIcon,    href: '/medmidia',   always: true },
-      // Closer e superadmin: digita o e-mail do lead e vê se é novo aluno, ex-aluno ou aluno (sempre liberado, não depende de módulo).
-      { key: 'validador-aluno', label: 'Validador de Tipo de Aluno', icon: UserCheck, href: '/validador-aluno', always: true, staticLabel: true },
+      ...(isAdmin ? [{ key: 'telao-completo', mod: 'telao-completo', label: 'Telão Completo', icon: MonitorPlay, href: '/telao-completo' }] : []),
+      { key: 'calculadora', mod: 'calculadora',  label: 'Calculadora',    icon: Calculator,   href: '/calculadora' },
+      { key: 'calculadora2', mod: 'calculadora2', label: 'Calculadora 2',  icon: Calculator,   href: '/calculadora2' },
+      { key: 'milestones', mod: 'milestones',   label: 'Milestones',     icon: CalendarDays, href: '/milestones' },
+      { key: 'disparos', mod: 'disparos',     label: 'Disparos',       icon: Send,         href: '/disparos' },
+      { key: 'links', mod: 'links',        label: 'Links',          icon: Link2,        href: '/disparos/links', staticLabel: true },
+      { key: 'templates', mod: 'templates',    label: 'Templates',      icon: FileText,     href: '/templates' },
+      { key: 'medmidia', mod: 'medmidia',     label: 'MedMídia',       icon: ImageIcon,    href: '/medmidia' },
+      // Closer e superadmin: digita o e-mail do lead e vê se é novo aluno, ex-aluno ou aluno (liberado pela caixinha 'Validador de Tipo de Aluno').
+      { key: 'validador-aluno', mod: 'validador-aluno', label: 'Validador de Tipo de Aluno', icon: UserCheck, href: '/validador-aluno', staticLabel: true },
     ],
   },
   // ── Administração — unifica o que antes era "Inteligência Comercial"
@@ -103,14 +102,14 @@ const buildNav = (isAdmin: boolean, trocasPendentes = 0): NavItem[] => [
   // mais essa seção (o "Meu Painel" que existia aqui pra ele foi
   // descontinuado), então o item inteiro nem entra no array pro usuário.
   ...(isAdmin ? [{
-    key: 'administracao', label: 'Administração', icon: Users, href: '/administracao', always: true,
+    key: 'administracao', label: 'Administração', icon: Users, href: '/administracao', adminOnly: true,
     children: [
-      { label: 'Meta dos Closers', icon: Target,    href: '/intel/goals' },
-      { label: 'Campanhas',        icon: Trophy,    href: '/admin/campanhas' },
-      { label: 'Notificação',      icon: Megaphone, href: '/admin/notificacoes' },
-      { label: 'Módulos',          icon: Package,   href: '/admin/modules' },
-      { label: 'Usuários',         icon: Users,     href: '/admin' },
-      { label: 'Sales Ops AI', icon: SalesOpsAiIcon, href: '/admin/sales-ops-ai' },
+      { mod: 'admin-metas', label: 'Meta dos Closers', icon: Target,    href: '/intel/goals' },
+      { mod: 'admin-campanhas', label: 'Campanhas',        icon: Trophy,    href: '/admin/campanhas' },
+      { mod: 'admin-notificacoes', label: 'Notificação',      icon: Megaphone, href: '/admin/notificacoes' },
+      { mod: 'admin-modulos', label: 'Módulos',          icon: Package,   href: '/admin/modules' },
+      { mod: 'admin-usuarios', label: 'Usuários',         icon: Users,     href: '/admin' },
+      { mod: 'admin-sales-ops-ai', label: 'Sales Ops AI', icon: SalesOpsAiIcon, href: '/admin/sales-ops-ai' },
     ],
   } as NavItem] : []),
 ]
@@ -118,7 +117,7 @@ const buildNav = (isAdmin: boolean, trocasPendentes = 0): NavItem[] => [
 // Um href pode trazer query (ex: /dashboard?view=forecast). O pathname sozinho
 // não distingue as visões, então compara também os parâmetros. O link "limpo"
 // /dashboard é "Dados Gerais": ativo quando não há view (ou view=geral).
-function hrefMatches(href: string, pathname: string, sp: { get(k: string): string | null } | null): boolean {
+export function hrefMatches(href: string, pathname: string, sp: { get(k: string): string | null } | null): boolean {
   const [path, query] = href.split('?')
   if (pathname !== path) return false
   if (query) {
@@ -129,7 +128,9 @@ function hrefMatches(href: string, pathname: string, sp: { get(k: string): strin
   return true
 }
 
-function NavNode({ item, depth = 0, collapsed, activeModules }: { item: any; depth?: number; collapsed: boolean; activeModules: any[] | null }) {
+// mobile: a MESMA árvore de menu do desktop dentro da gaveta do celular — alvos de toque maiores (≥44px), sem "hover" grudado no toque,
+// submenu que abre/fecha com animação suave, e onNavigate() para a gaveta fechar ao tocar num link.
+export function NavNode({ item, depth = 0, collapsed, activeModules, mobile = false, onNavigate }: { item: any; depth?: number; collapsed: boolean; activeModules: any[] | null; mobile?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname()
   const sp = useSearchParams()
   const Icon = item.icon
@@ -147,9 +148,9 @@ function NavNode({ item, depth = 0, collapsed, activeModules }: { item: any; dep
   )
   const [open, setOpen] = useState(anyChildActive)
 
-  const h  = depth === 0 ? 44 : 36
-  const fs = depth === 0 ? 13.5 : 12.5
-  const ic = depth === 0 ? 17 : 14
+  const h  = mobile ? (depth === 0 ? 48 : 44) : depth === 0 ? 44 : 36
+  const fs = mobile ? (depth === 0 ? 15 : 14) : depth === 0 ? 13.5 : 12.5
+  const ic = mobile ? (depth === 0 ? 19 : 16) : depth === 0 ? 17 : 14
 
   // O item ativo agora é um "pill" elevado (fundo branco + sombra leve),
   // contrastando com o fundo próprio da sidebar (--sidebar-bg) — preserva
@@ -166,8 +167,9 @@ function NavNode({ item, depth = 0, collapsed, activeModules }: { item: any; dep
         {hasChildren ? (
           <button onClick={() => setOpen(o => !o)}
             style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, height: h, padding: `0 ${!collapsed ? '6px' : '10px'} 0 12px`, borderRadius: hasChildren && !collapsed ? '10px 0 0 10px' : 10, border: 'none', background: (isActive || anyChildActive) ? activeBg : 'transparent', boxShadow: (isActive || anyChildActive) ? activeShadow : 'none', cursor: 'pointer', fontSize: fs, fontWeight: (isActive || anyChildActive) ? 700 : 500, color: (isActive || anyChildActive) ? activeColor : 'var(--muted-foreground)', fontFamily: 'inherit', textAlign: 'left', transition: 'all 0.14s', whiteSpace: 'nowrap', position: 'relative' }}
-            onMouseEnter={e => { if (!isActive && !anyChildActive) { e.currentTarget.style.background = hoverBg; e.currentTarget.style.color = 'var(--foreground)' } }}
-            onMouseLeave={e => { if (!isActive && !anyChildActive) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--muted-foreground)' } }}>
+            aria-expanded={open}
+            onMouseEnter={mobile ? undefined : e => { if (!isActive && !anyChildActive) { e.currentTarget.style.background = hoverBg; e.currentTarget.style.color = 'var(--foreground)' } }}
+            onMouseLeave={mobile ? undefined : e => { if (!isActive && !anyChildActive) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--muted-foreground)' } }}>
             {depth === 0 && (isActive || anyChildActive) && (
               <span style={{ position: 'absolute', left: -6, top: '50%', transform: 'translateY(-50%)', width: 3, height: 20, borderRadius: 99, background: 'var(--primary)' }} />
             )}
@@ -177,10 +179,10 @@ function NavNode({ item, depth = 0, collapsed, activeModules }: { item: any; dep
             </AnimatePresence>
           </button>
         ) : (
-          <Link href={item.href} style={{ textDecoration: 'none', flex: 1 }}>
+          <Link href={item.href} onClick={onNavigate} style={{ textDecoration: 'none', flex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, height: h, padding: '0 12px', borderRadius: 10, background: isActive ? activeBg : 'transparent', boxShadow: isActive ? activeShadow : 'none', fontSize: fs, fontWeight: isActive ? 700 : 500, color: isActive ? activeColor : 'var(--muted-foreground)', transition: 'all 0.14s', cursor: 'pointer', whiteSpace: 'nowrap', position: 'relative' }}
-              onMouseEnter={e => { if (!isActive) { (e.currentTarget as HTMLElement).style.background = hoverBg; (e.currentTarget as HTMLElement).style.color = 'var(--foreground)' } }}
-              onMouseLeave={e => { if (!isActive) { (e.currentTarget as HTMLElement).style.background = 'transparent'; (e.currentTarget as HTMLElement).style.color = 'var(--muted-foreground)' } }}>
+              onMouseEnter={mobile ? undefined : e => { if (!isActive) { (e.currentTarget as HTMLElement).style.background = hoverBg; (e.currentTarget as HTMLElement).style.color = 'var(--foreground)' } }}
+              onMouseLeave={mobile ? undefined : e => { if (!isActive) { (e.currentTarget as HTMLElement).style.background = 'transparent'; (e.currentTarget as HTMLElement).style.color = 'var(--muted-foreground)' } }}>
               {depth === 0 && isActive && (
                 <span style={{ position: 'absolute', left: -6, top: '50%', transform: 'translateY(-50%)', width: 3, height: 20, borderRadius: 99, background: 'var(--primary)' }} />
               )}
@@ -192,12 +194,12 @@ function NavNode({ item, depth = 0, collapsed, activeModules }: { item: any; dep
           </Link>
         )}
         {hasChildren && !collapsed && (
-          <button onClick={() => setOpen(o => !o)}
-            style={{ width: 28, height: h, border: 'none', background: (isActive || anyChildActive) ? activeBg : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted-foreground)', borderRadius: '0 10px 10px 0', transition: 'background 0.14s', flexShrink: 0 }}
-            onMouseEnter={e => (e.currentTarget.style.background = hoverBg)}
-            onMouseLeave={e => (e.currentTarget.style.background = (isActive || anyChildActive) ? activeBg : 'transparent')}>
-            <motion.div animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.15 }}>
-              <ChevronDown size={12} />
+          <button onClick={() => setOpen(o => !o)} aria-label={open ? 'Recolher submenu' : 'Expandir submenu'} aria-expanded={open}
+            style={{ width: mobile ? 44 : 28, height: h, border: 'none', background: (isActive || anyChildActive) ? activeBg : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted-foreground)', borderRadius: '0 10px 10px 0', transition: 'background 0.14s', flexShrink: 0 }}
+            onMouseEnter={mobile ? undefined : e => (e.currentTarget.style.background = hoverBg)}
+            onMouseLeave={mobile ? undefined : e => (e.currentTarget.style.background = (isActive || anyChildActive) ? activeBg : 'transparent')}>
+            <motion.div animate={{ rotate: open ? 180 : 0 }} transition={{ duration: mobile ? 0.22 : 0.15, ease: [0.22, 1, 0.36, 1] }}>
+              <ChevronDown size={mobile ? 15 : 12} />
             </motion.div>
           </button>
         )}
@@ -205,9 +207,9 @@ function NavNode({ item, depth = 0, collapsed, activeModules }: { item: any; dep
 
       <AnimatePresence initial={false}>
         {hasChildren && !collapsed && open && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.15 }} style={{ overflow: 'hidden' }}>
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: mobile ? 0.26 : 0.15, ease: [0.22, 1, 0.36, 1] }} style={{ overflow: 'hidden' }}>
             <div style={{ marginLeft: 18, paddingLeft: 14, borderLeft: '2px solid var(--border)', marginTop: 3, marginBottom: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {item.children.map((c: any) => <NavNode key={c.href} item={c} depth={depth + 1} collapsed={collapsed} activeModules={activeModules} />)}
+              {item.children.map((c: any) => <NavNode key={c.href} item={c} depth={depth + 1} collapsed={collapsed} activeModules={activeModules} mobile={mobile} onNavigate={onNavigate} />)}
             </div>
           </motion.div>
         )}
@@ -216,36 +218,25 @@ function NavNode({ item, depth = 0, collapsed, activeModules }: { item: any; dep
   )
 }
 
-export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+/** O menu que o usuário enxerga (mesma regra do desktop: papel, módulos liberados, seções some sozinhas) — usado pela Sidebar e pela gaveta do celular. */
+export function useVisibleNav() {
   const { profile, modules } = useCurrentUser()
   const activeKeys    = useActiveModuleKeys()
   const activeModules = useActiveModules()
-  const { theme, setTheme } = useTheme()
-  const isDark = theme === 'dark'
   const isAdmin = profile?.role === 'superadmin'
   const trocasPendentes = useTrocasBadge(isAdmin)
   const nav = buildNav(isAdmin, trocasPendentes)
 
-  // Cada item de "Ferramentas" carrega sua própria key de módulo — filtra
-  // individualmente (some sozinho o que não estiver liberado), e some a
-  // seção inteira se não sobrar nenhuma ferramenta liberada.
-  const gate = (key: string, always?: boolean) => {
-    if (always) return true
-    if (activeKeys !== null && !activeKeys.includes(key)) return false
-    return canAccessModule(profile?.role ?? 'consultor', modules, key as ModuleKey)
-  }
+  // Cada item com key de módulo (Dashboard, Medy, Onboarding, Vendas, cada ferramenta...) só aparece se estiver liberado
+  // pra esse usuário; "Ferramentas" some inteira se não sobrar nenhuma. A regra mora em lib/rbac/navFilter.ts (testada).
+  const visible = filterNav(nav, { role: profile?.role ?? 'consultor', granted: modules, activeKeys })
+  return { visible, activeModules, profile, isAdmin }
+}
 
-  const visible = nav
-    .map(i => i.key === 'ferramentas' && i.children
-      ? { ...i, children: i.children.filter(c => gate(c.key!, c.always)) }
-      : i
-    )
-    .filter(i => {
-      if (i.adminOnly) return isAdmin
-      if (i.key === 'ferramentas') return (i.children?.length ?? 0) > 0
-      if (i.always) return true
-      return gate(i.key, i.always)
-    })
+export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const { theme, setTheme } = useTheme()
+  const isDark = theme === 'dark'
+  const { visible, activeModules, profile, isAdmin } = useVisibleNav()
 
   usePresence()
 

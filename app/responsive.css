@@ -31,3 +31,50 @@
   --fs-h2: clamp(16px, 2.5vw, 20px);
   --pad-page: clamp(14px, 3vw, 28px);
 }
+
+/* ═══ CELULAR / TABLET (layout (platform)) ═══════════════════════════════════════════════════════════════════════════════
+   Casca da plataforma: no celular o menu lateral some e entra o topbar já no primeiro desenho (sem piscar o menu do desktop);
+   a altura acompanha a barra de endereço do navegador (dvh). Tudo abaixo de 1024px — o mesmo ponto em que o layout troca para a gaveta. */
+.pf-shell { height: 100vh; height: 100dvh; }
+.pf-desk { display: contents; }
+.pf-topbar { display: none; }
+
+/* feedback de toque (botões do topbar/gaveta) */
+.pf-tap { -webkit-tap-highlight-color: transparent; transition: transform .14s ease, background .18s ease; }
+.pf-tap:active { transform: scale(.92); background: var(--secondary) !important; }
+
+/* entrada suave da página. fill "backwards" (não "both"): ao terminar NÃO sobra transform no <main>, senão os modais (position: fixed) das páginas passariam a rolar junto com o conteúdo */
+@keyframes pfPageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 1023.98px) {
+  .pf-desk { display: none !important; }
+  .pf-topbar { display: flex; }
+  .pf-main { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; animation: pfPageIn .34s cubic-bezier(.22, 1, .36, 1) backwards; }
+}
+
+/* toque: botões e links dão um leve "afundar" ao pressionar (só em telas de toque) */
+@media (hover: none) and (pointer: coarse) {
+  .pf-main button:not(:disabled), .pf-main [role="button"], .pf-main a { -webkit-tap-highlight-color: transparent; }
+  .pf-main button:not(:disabled):active, .pf-main [role="button"]:active { transform: scale(.975); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-main { animation: none !important; }
+  .pf-tap, .pf-tap:active { transition: none; transform: none; }
+  .pf-main button:active, .pf-main [role="button"]:active { transform: none !important; }
+}
+
+/* ═══ CELULAR: rede de segurança contra estouro de largura (a maioria das telas usa estilos inline) ═══
+   Filhos de grid/flex podem encolher (sem isso o conteúdo "empurra" a coluna e a tela rola para o lado);
+   barras de abas largas rolam por dentro; nada ultrapassa a largura da tela; campos com 16px não dão zoom no iOS;
+   tabelas rolam na horizontal por dentro do cartão. */
+@media (max-width: 1023.98px) {
+  .pf-main { overflow-x: hidden; }
+  .pf-main [style*="grid-template-columns"] > * { min-width: 0; }
+  .pf-main [style*="flex:1"], .pf-main [style*="flex: 1"] { min-width: 0; }
+  .pf-main [style*="fit-content"] { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .pf-main [style*="fit-content"]::-webkit-scrollbar { display: none; }
+  .pf-main img, .pf-main video, .pf-main canvas, .pf-main svg { max-width: 100%; }
+  .pf-main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .pf-main select, .pf-main textarea { font-size: 16px; }
+  .pf-main .pf-cols-1 { grid-template-columns: 1fr !important; }
+}

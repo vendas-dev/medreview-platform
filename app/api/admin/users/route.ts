@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
+import { JOB_ROLE_VALUES, ACCESS_ROLES, appliesTo } from '@/lib/rbac/catalog'
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
@@ -23,9 +24,35 @@ export async function POST(req: NextRequest) {
   const job_role  = (formData.get('job_role') as string) || null
   const team      = (formData.get('team') as string) || null
   const hubspot_id = (formData.get('hubspot_id') as string) || null  // ← novo
-  const modules   = JSON.parse((formData.get('modules') as string) || '[]') as string[]
   const userId    = formData.get('userId') as string | null
   const avatar    = formData.get('avatar') as File | null
+
+  // Validação: nível de acesso e cargo só aceitam os valores conhecidos (cargo vazio = sem cargo).
+  if (!(ACCESS_ROLES as readonly string[]).includes(role))
+    return NextResponse.json({ error: 'Nível de acesso inválido.' }, { status: 400 })
+  if (job_role && !JOB_ROLE_VALUES.includes(job_role))
+    return NextResponse.json({ error: 'Cargo inválido.' }, { status: 400 })
+  if (mode !== 'create' && !userId)
+    return NextResponse.json({ error: 'Usuário não informado.' }, { status: 400 })
+
+  // Módulos: só vale id que existe e está ativo. Os módulos desativados no banco não aparecem no formulário,
+  // então a liberação deles que já existia é preservada (só se troca o que o formulário mostrou).
+  let requested: string[] = []
+  try { requested = JSON.parse((formData.get('modules') as string) || '[]') } catch {
+    return NextResponse.json({ error: 'Módulos inválidos.' }, { status: 400 })
+  }
+  if (!Array.isArray(requested) || requested.some(m => typeof m !== 'string'))
+    return NextResponse.json({ error: 'Módulos inválidos.' }, { status: 400 })
+  const { data: activeMods } = await admin.from('modules').select('id,key').eq('is_active', true)
+  const activeIds = (activeMods ?? []).map((m: any) => m.id as string)
+  const keyById = new Map((activeMods ?? []).map((m: any) => [m.id as string, String(m.key)]))
+  // Só vale módulo que existe, está ativo E se aplica ao nível escolhido (consultor nunca recebe item de Administração).
+  let modules = Array.from(new Set(requested)).filter(id => activeIds.includes(id) && appliesTo(keyById.get(id)!, role))
+  // Editando o próprio usuário: o acesso a "Usuários" não pode ser removido (evita se trancar fora).
+  if (mode !== 'create' && userId === user.id && role === 'superadmin') {
+    const self = (activeMods ?? []).find((m: any) => m.key === 'admin-usuarios')
+    if (self && !modules.includes((self as any).id)) modules = [...modules, (self as any).id]
+  }
 
   // Upload de avatar
   let avatar_url: string | undefined
@@ -64,11 +91,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (modules.length > 0) {
-      await admin.from('user_module_permissions').insert(
+      const { error: permErr } = await admin.from('user_module_permissions').insert(
         modules.map(mid => ({
           user_id: authData.user.id, module_id: mid, granted: true, granted_by: user.id,
         })) as any
       )
+      if (permErr) return NextResponse.json({ error: `Usuário criado, mas não foi possível salvar os módulos: ${permErr.message}` }, { status: 500 })
     }
   } else {
     await admin.from('profiles').update({
@@ -81,13 +109,15 @@ export async function POST(req: NextRequest) {
       await admin.auth.admin.updateUserById(userId!, { password })
     }
 
-    await admin.from('user_module_permissions').delete().eq('user_id', userId!)
+    if (activeIds.length > 0)
+      await admin.from('user_module_permissions').delete().eq('user_id', userId!).in('module_id', activeIds)
     if (modules.length > 0) {
-      await admin.from('user_module_permissions').insert(
+      const { error: permErr } = await admin.from('user_module_permissions').insert(
         modules.map(mid => ({
           user_id: userId!, module_id: mid, granted: true, granted_by: user.id,
         })) as any
       )
+      if (permErr) return NextResponse.json({ error: `Não foi possível salvar os módulos: ${permErr.message}` }, { status: 500 })
     }
   }
 

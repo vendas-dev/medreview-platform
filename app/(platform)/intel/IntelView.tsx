@@ -1030,7 +1030,7 @@ function AdminView({ closerStats, insightData, insightDate, adminExtra, currentM
       {/* Tipo de venda + conversão — só renderiza se tem dado */}
       {/* Tipo de venda + conversão — só renderiza se tem dado */}
       {(hasTipoData || hasLeadsData) && (
-        <div style={{ display:'grid', gridTemplateColumns:tipoConvCols, gap:14 }}>
+        <div className="pf-cols-1" style={{ display:'grid', gridTemplateColumns:tipoConvCols, gap:14 }}>
           {hasTipoData && (
             <FadeIn delay={260}>
               <div style={{ background:'var(--card)', border:'1px solid var(--border)', borderRadius:18, padding:'22px 24px', height:'100%' }}>
@@ -1303,7 +1303,7 @@ function CloserView({ profile, snapshot, insightData, insightDate }: any) {
 
       <FadeIn delay={60}><InsightPanel data={insightData} date={insightDate} isAdmin={false} isCloserType={true}/></FadeIn>
 
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:14 }}>
+      <div className="pf-cols-1" style={{ display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:14 }}>
         <FadeIn delay={100}>
           <div style={{ background:'var(--card)', border:`1.5px solid ${gS>0?risk.border:'var(--border)'}`, borderRadius:18, padding:'20px 22px', display:'flex', flexDirection:'column', gap:12 }}>
             <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>

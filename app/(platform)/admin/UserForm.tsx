@@ -1,9 +1,13 @@
 'use client'
-import { useState, useRef } from 'react'
-import { Camera, Sparkles, UserPlus } from 'lucide-react'
+import { useState, useRef, useMemo } from 'react'
+import { Camera, Sparkles, UserPlus, ChevronDown } from 'lucide-react'
 import Link from 'next/link'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import type { Profile, Module } from '@/types/database'
+import {
+  JOB_ROLES, resolveSections, sectionState, toggleSection, toggleItem, defaultCheckedIds,
+  type ResolvedSection,
+} from '@/lib/rbac/catalog'
 
 interface Props {
   modules: Module[]
@@ -30,11 +34,8 @@ const sectionTitle: React.CSSProperties = {
 }
 
 const JOB_OPTIONS = [
-  { value: '',           label: 'Selecione o cargo...' },
-  { value: 'closer',     label: 'Closer' },
-  { value: 'supervisor', label: 'Supervisor' },
-  { value: 'gerente',    label: 'Gerente' },
-  { value: 'outro',      label: 'Outro' },
+  { value: '', label: 'Selecione o cargo...' },
+  ...JOB_ROLES.map(j => ({ value: j.value, label: j.label })),
 ]
 const TEAM_OPTIONS = [
   { value: '',    label: 'Selecione o time...' },
@@ -63,10 +64,22 @@ export function UserForm({ modules, mode, user, grantedModuleIds = [], isSelf = 
   // corrigir um dado.
   const [checklist, setChecklist] = useState({ avatar: false, hubspot: false, botmaker: false })
   const [checkedModules, setChecked]    = useState<string[]>(
-    mode === 'edit'
-      ? grantedModuleIds
-      : modules.filter(m => m.key === 'telao' || m.key === 'calculadora').map(m => m.id)
+    mode === 'edit' ? grantedModuleIds : defaultCheckedIds(modules, user?.role ?? 'consultor')
   )
+  // Na criação, trocar o nível troca as caixinhas padrão (enquanto ninguém mexeu nelas).
+  const [modulesTouched, setModulesTouched] = useState(false)
+  const [openSections, setOpenSections] = useState<string[]>([])
+  // Só aparecem os módulos que valem para o nível escolhido (consultor nunca vê Administração, por exemplo).
+  const sections = useMemo(() => resolveSections(modules, role), [modules, role])
+  // Ao editar o PRÓPRIO usuário, "Usuários" fica travado marcado — senão a pessoa se tranca fora da administração.
+  const lockedIds = useMemo(
+    () => isSelf && role === 'superadmin' ? modules.filter(m => m.key === 'admin-usuarios').map(m => m.id) : [],
+    [isSelf, role, modules])
+  const shownIds = useMemo(() => sections.flatMap(s => s.items.map(i => i.id)), [sections])
+  function changeRole(v: string) {
+    setRole(v as typeof role)
+    if (mode === 'create' && !modulesTouched) setChecked(defaultCheckedIds(modules, v))
+  }
   const fileRef = useRef<HTMLInputElement>(null)
   const initials = user?.name?.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase() ?? ''
 
@@ -92,9 +105,9 @@ export function UserForm({ modules, mode, user, grantedModuleIds = [], isSelf = 
     reader.readAsDataURL(file)
   }
 
-  function toggleModule(id: string) {
-    setChecked(prev => prev.includes(id) ? prev.filter(m => m !== id) : [...prev, id])
-  }
+  function toggleModule(id: string) { setModulesTouched(true); setChecked(prev => toggleItem(id, prev, lockedIds)) }
+  function toggleWholeSection(sec: ResolvedSection) { setModulesTouched(true); setChecked(prev => toggleSection(sec, prev, lockedIds)) }
+  function toggleOpen(id: string) { setOpenSections(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]) }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -109,7 +122,7 @@ export function UserForm({ modules, mode, user, grantedModuleIds = [], isSelf = 
     formData.append('job_role',   jobRole)
     formData.append('team',       team)
     formData.append('hubspot_id', hubspotId)
-    formData.append('modules',    JSON.stringify(checkedModules))
+    formData.append('modules',    JSON.stringify(Array.from(new Set([...checkedModules, ...lockedIds])).filter(id => shownIds.includes(id))))
     if (mode === 'edit' && user) formData.append('userId', user.id)
     if (avatarFile) formData.append('avatar', avatarFile)
     try {
@@ -272,7 +285,7 @@ export function UserForm({ modules, mode, user, grantedModuleIds = [], isSelf = 
             <label style={labelStyle}>Nível de acesso</label>
             <CustomSelect
               value={role}
-              onChange={setRole}
+              onChange={changeRole}
               options={ROLE_OPTIONS}
               disabled={isSelf}
             />
@@ -281,22 +294,53 @@ export function UserForm({ modules, mode, user, grantedModuleIds = [], isSelf = 
 
         <div style={{ height: 1, background: 'var(--border)', margin: '0 0 26px' }} />
 
-        {/* Módulos */}
+        {/* Módulos — por seção, com dropdown. Marcar a seção marca todos os itens; desmarcar limpa todos. */}
         <p style={sectionTitle}>🧩 Módulos liberados</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: 10, marginBottom: 28 }}>
-          {modules.map(mod => {
-            const checked = checkedModules.includes(mod.id)
+        <div data-v="modulos" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 28 }}>
+          {sections.map(sec => {
+            const st = sectionState(sec, Array.from(new Set([...checkedModules, ...lockedIds])))
+            const open = openSections.includes(sec.id)
+            const count = sec.items.filter(i => checkedModules.includes(i.id) || lockedIds.includes(i.id)).length
+            const on = st !== 'none'
             return (
-              <label key={mod.id} onClick={() => toggleModule(mod.id)}
-                style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '13px 15px', borderRadius: 12, border: `1.5px solid ${checked ? 'rgba(99,102,241,0.4)' : 'var(--border)'}`, background: checked ? 'rgba(99,102,241,0.05)' : 'var(--card)', cursor: 'pointer', transition: 'all 0.15s' }}>
-                <div style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${checked ? '#6366f1' : 'var(--border)'}`, background: checked ? 'linear-gradient(135deg,#4f46e5,#7c3aed)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1, transition: 'all 0.15s', boxShadow: checked ? '0 2px 8px rgba(79,70,229,0.3)' : 'none' }}>
-                  {checked && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
+              <div key={sec.id} data-v={`secao-${sec.id}`} style={{ borderRadius: 14, border: `1.5px solid ${on ? 'rgba(99,102,241,0.4)' : 'var(--border)'}`, background: on ? 'rgba(99,102,241,0.04)' : 'var(--card)', overflow: 'hidden', transition: 'all 0.15s' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px' }}>
+                  <button type="button" role="checkbox" aria-checked={st === 'all' ? true : st === 'some' ? 'mixed' : false}
+                    aria-label={`Liberar todos os módulos de ${sec.label}`} data-v="secao-check"
+                    onClick={() => toggleWholeSection(sec)}
+                    style={{ width: 20, height: 20, borderRadius: 6, border: `2px solid ${on ? '#6366f1' : 'var(--border)'}`, background: on ? 'linear-gradient(135deg,#4f46e5,#7c3aed)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0, cursor: 'pointer', boxShadow: on ? '0 2px 8px rgba(79,70,229,0.3)' : 'none', transition: 'all 0.15s' }}>
+                    {st === 'all' && <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
+                    {st === 'some' && <span style={{ width: 9, height: 2.5, borderRadius: 2, background: '#fff' }} />}
+                  </button>
+                  <button type="button" aria-expanded={open} onClick={() => toggleOpen(sec.id)} data-v="secao-abrir"
+                    style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', color: 'var(--foreground)' }}>
+                    <span style={{ fontSize: 14, fontWeight: 800 }}>{sec.label}</span>
+                    <span data-v="secao-contagem" style={{ fontSize: 11, fontWeight: 700, color: on ? '#6366f1' : 'var(--muted-foreground)', background: on ? 'rgba(99,102,241,0.1)' : 'var(--secondary)', borderRadius: 99, padding: '2px 9px' }}>{count}/{sec.items.length}</span>
+                    <ChevronDown size={15} style={{ marginLeft: 'auto', color: 'var(--muted-foreground)', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+                  </button>
                 </div>
-                <div>
-                  <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--foreground)', margin: 0 }}>{mod.label}</p>
-                  {mod.description && <p style={{ fontSize: 11, color: 'var(--muted-foreground)', margin: '2px 0 0' }}>{mod.description}</p>}
-                </div>
-              </label>
+                {open && (
+                  <div data-v="secao-itens" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 8, padding: '2px 14px 14px 46px' }}>
+                    {sec.items.map(mod => {
+                      const locked = lockedIds.includes(mod.id)
+                      const checked = locked || checkedModules.includes(mod.id)
+                      return (
+                        <button type="button" key={mod.id} role="checkbox" aria-checked={checked} aria-disabled={locked || undefined} title={locked ? 'Seu próprio acesso a Usuários não pode ser removido' : undefined} data-v={`item-${mod.key}`}
+                          onClick={() => toggleModule(mod.id)}
+                          style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', borderRadius: 11, border: `1.5px solid ${checked ? 'rgba(99,102,241,0.4)' : 'var(--border)'}`, background: checked ? 'rgba(99,102,241,0.05)' : 'var(--background)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', transition: 'all 0.15s' }}>
+                          <span style={{ width: 17, height: 17, borderRadius: 5, border: `2px solid ${checked ? '#6366f1' : 'var(--border)'}`, background: checked ? 'linear-gradient(135deg,#4f46e5,#7c3aed)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1, transition: 'all 0.15s' }}>
+                            {checked && <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
+                          </span>
+                          <span>
+                            <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--foreground)' }}>{mod.label}</span>
+                            {mod.hint && <span style={{ display: 'block', fontSize: 11, color: 'var(--muted-foreground)', marginTop: 2 }}>{mod.hint}</span>}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
             )
           })}
         </div>

@@ -1,11 +1,10 @@
 import type { Role, ModuleKey } from '@/types/database'
+import { SUPERADMIN_ONLY_KEYS } from '@/lib/rbac/catalog'
 
-// 'admin' continua travado pra superadmin sempre, por segurança — não é
-// liberável por usuário. 'disparos' NÃO fica mais aqui: agora que dá pra
-// liberar módulo por usuário (tela de editar usuário), quem decide se um
-// usuário comum acessa é a liberação individual (`granted`), não uma
-// trava fixa por role.
-export const SUPERADMIN_ONLY: ModuleKey[] = ['admin']
+// Itens de Administração (e demais telas só de superadmin) nunca valem para consultor,
+// mesmo que alguém tenha uma liberação antiga no banco. Para superadmin NÃO existe atalho:
+// só enxerga o que estiver marcado nas caixinhas do usuário.
+export const SUPERADMIN_ONLY: ModuleKey[] = SUPERADMIN_ONLY_KEYS as ModuleKey[]
 
 export function canAccessModule(role: Role, granted: ModuleKey[], module: ModuleKey): boolean {
   if (SUPERADMIN_ONLY.includes(module) && role !== 'superadmin') return false

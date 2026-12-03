@@ -347,7 +347,7 @@ export function DashboardView({ users, steps, progress, totalConversations, tota
       </div>
 
       {/* Row 2: Visão Geral (donut) + Etapas com maior erro (barras) */}
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginBottom:12 }}>
+      <div className="pf-cols-1" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginBottom:12 }}>
         <Card style={{ display:'flex', flexDirection:'column' }}>
           <CardTitle icon={Target} label="Visão Geral" sub="Conclusão = 100% da trilha do próprio time, não só 1 etapa" color="#6366f1" />
           <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:28 }}>
@@ -389,7 +389,7 @@ export function DashboardView({ users, steps, progress, totalConversations, tota
       </div>
 
       {/* Row 3: Conclusão por etapa + Score médio */}
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginBottom:12 }}>
+      <div className="pf-cols-1" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginBottom:12 }}>
         <Card>
           <CardTitle icon={BarChart3} label="Conclusão por etapa" sub="% de quem tem essa etapa no próprio time e já concluiu" color="#4f46e5" />
           <HBarChart data={stepProgressData.slice(0, 8)} dataKey="pct" labelKey="title" colorFn={v => v === 100 ? '#22c55e' : '#4f46e5'} />
@@ -402,7 +402,7 @@ export function DashboardView({ users, steps, progress, totalConversations, tota
       </div>
 
       {/* Row 4: Rankings de pessoas */}
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginBottom:12 }}>
+      <div className="pf-cols-1" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginBottom:12 }}>
         <PeopleRanking icon={Award} label="Ranking de aprovação" sub="Maior % de acerto na 1ª tentativa dos quizzes" color="#22c55e"
           items={rankingApproval.map(u => ({ id: u.id, name: u.name, team: u.team, avatarUrl: u.avatar_url, value: u.passRate as number, suffix: '%' }))}
           metric={v => `${v}%`} />
