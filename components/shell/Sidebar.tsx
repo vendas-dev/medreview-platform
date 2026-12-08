@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Monitor, Calculator, Zap, Settings, LogOut,
   ChevronLeft, ChevronRight, Sun, Moon, GraduationCap, ChevronDown,
   Bot, Video, BarChart2, List, TrendingUp, Home, Users, Package, FileText, CalendarDays, Send, Link2, FlaskConical,
-  Target, Image as ImageIcon, PartyPopper, MonitorPlay, Trophy, Megaphone, Receipt, Repeat2, UserCheck
+  Target, Image as ImageIcon, PartyPopper, MonitorPlay, Trophy, Megaphone, Receipt, Repeat2, UserCheck, Coins
 } from 'lucide-react'
 import { SalesOpsAiIcon } from '@/components/shell/SalesOpsAiIcon'
 import { logout } from '@/app/(auth)/login/actions'
@@ -50,11 +50,13 @@ export const buildNav = (isAdmin: boolean, trocasPendentes = 0): NavItem[] => [
           { mod: 'vendas-gerais', label: 'Vendas Gerais', icon: IconeVendasGerais, href: '/admin/vendas/gerais' },
           { mod: 'vendas-individuais', label: 'Vendas Individuais', icon: Users, href: '/admin/vendas' },
           { mod: 'trocas-venda', label: 'Trocas de Venda', icon: Repeat2, href: '/admin/vendas/trocas', badge: trocasPendentes },
+          { mod: 'comissionamento', label: 'Comissionamento', icon: Coins, href: '/vendas/comissionamento' },
         ],
       } as NavItem]
     : [
         { key: 'minhas-vendas', mod: 'minhas-vendas', label: 'Minhas Vendas', icon: Receipt, href: '/vendas', staticLabel: true } as NavItem,
         { key: 'trocas-venda', mod: 'trocas-venda', label: 'Trocas de Venda', icon: Repeat2, href: '/vendas/trocas', staticLabel: true } as NavItem,
+        { key: 'comissionamento', mod: 'comissionamento', label: 'Comissionamento', icon: Coins, href: '/vendas/comissionamento', staticLabel: true } as NavItem,
       ]),
   // Medy — fora do Onboarding, logo abaixo do Dashboard (superadmin e usuário):
   // é o acesso mais usado no dia a dia, então não fica escondido numa categoria.

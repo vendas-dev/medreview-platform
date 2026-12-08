@@ -49,18 +49,28 @@ function Avatar({ name, url, size = 40 }: { name: string; url?: string | null; s
 }
 
 // ── rascunho de um closer (tela) × base (salvo). goalAmbassador NÃO é editável (pausado): só viaja de volta no salvar ──
-type Draft = { goalSales: number; goalAmbassador: number; byV: Record<string, number> }
-const toDraft = (c: any): Draft => ({ goalSales: Number(c.goal?.goal_sales) || 0, goalAmbassador: Number(c.goal?.goal_ambassador) || 0, byV: Object.fromEntries(Object.entries(c.goal?.goals_by_vertical ?? {}).map(([k, v]) => [k, Number(v) || 0])) })
+type Draft = { goalSales: number; goalAmbassador: number; byV: Record<string, number>; ramp: boolean }
+const toDraft = (c: any): Draft => ({ goalSales: Number(c.goal?.goal_sales) || 0, goalAmbassador: Number(c.goal?.goal_ambassador) || 0, byV: Object.fromEntries(Object.entries(c.goal?.goals_by_vertical ?? {}).map(([k, v]) => [k, Number(v) || 0])), ramp: !!c.goal?.ramp })
 const buildAll = (list: any[]) => Object.fromEntries(list.map(c => [c.id, toDraft(c)])) as Record<string, Draft>
-const same = (a: Draft, b: Draft) => a.goalSales === b.goalSales && ALL_VERTICALS.every(v => (a.byV[v] || 0) === (b.byV[v] || 0))
+const same = (a: Draft, b: Draft) => a.goalSales === b.goalSales && a.ramp === b.ramp && ALL_VERTICALS.every(v => (a.byV[v] || 0) === (b.byV[v] || 0))
 const hiddenByFlag = (c: any) => c.is_active === false || !!c.deleted_at || c.status === 'inactive' || c.status === 'deleted'
 type RowSt = { status: 'saving' | 'saved' | 'error'; msg?: string }
-const EMPTY: Draft = { goalSales: 0, goalAmbassador: 0, byV: {} }
+const EMPTY: Draft = { goalSales: 0, goalAmbassador: 0, byV: {}, ramp: false }
 
 function useNarrow() {
   const [n, setN] = useState(false)
   useEffect(() => { const m = window.matchMedia('(max-width: 899px)'); const f = () => setN(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   return n
+}
+
+/** Rampagem (só time OAO): marcada, o comissionamento do mês paga a variável de referência ÷ 2, independente do atingimento. */
+function RampBox({ c, d, onField }: { c: any; d: Draft; onField: (id: string, key: string, v: number) => void }) {
+  if (c.team !== 'OAO') return null
+  return (
+    <label data-v="ramp" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 11.5, fontWeight: 600, cursor: 'pointer', color: d.ramp ? '#b45309' : 'var(--muted-foreground)' }} title="Em rampagem, a variável do comissionamento do mês é a de referência ÷ 2, independente do atingimento.">
+      <input type="checkbox" data-v="ramp-check" checked={d.ramp} onChange={e => onField(c.id, 'ramp', e.target.checked ? 1 : 0)} aria-label={`Rampagem de ${c.name}`} />Em rampagem
+    </label>
+  )
 }
 
 function SaveBtn({ dirty, st, onClick, disabled }: { dirty: boolean; st?: RowSt; onClick: () => void; disabled?: boolean }) {
@@ -80,7 +90,7 @@ const GoalRow = memo(function GoalRow({ c, d, b, st, dirty, verts, avatar, r, bu
     <div className="gm-row" role="row" data-v="goals-row" data-id={c.id} data-dirty={dirty ? '1' : '0'} data-renders={nr.current}>
       <div className="gm-who">
         <Avatar name={c.name} url={avatar ?? c.avatar_url} size={40} />
-        <div className="gm-who-t"><p data-v="goals-name">{c.name}</p><span className={empty ? 'gm-pill gm-pill-warn' : 'gm-pill gm-pill-ok'}>{empty ? 'Sem meta' : dirty ? 'Editando' : 'Meta definida'}</span></div>
+        <div className="gm-who-t"><p data-v="goals-name">{c.name}</p><span className={empty ? 'gm-pill gm-pill-warn' : 'gm-pill gm-pill-ok'}>{empty ? 'Sem meta' : dirty ? 'Editando' : 'Meta definida'}</span><RampBox c={c} d={d} onField={onField} /></div>
       </div>
       <div className="gm-cell" data-label="Meta geral"><MoneyField value={d.goalSales} dirty={d.goalSales !== b.goalSales} onChange={v => onField(c.id, 'geral', v)} cell={`${r}:geral`} label={`Meta geral de ${c.name}`} onNav={dir => onNav(r, 'geral', dir)} /></div>
       {verts.map(v => (
@@ -100,7 +110,7 @@ const GoalCard = memo(function GoalCard({ c, d, b, st, dirty, verts, avatar, r, 
     <div className="gm-card" data-v="goals-card" data-id={c.id} data-dirty={dirty ? '1' : '0'} style={{ ['--tc' as any]: color }}>
       <div className="gm-card-h">
         <Avatar name={c.name} url={avatar ?? c.avatar_url} size={52} />
-        <div className="gm-who-t" style={{ flex: 1 }}><p>{c.name}</p><span className="gm-pill" style={{ background: `color-mix(in srgb, ${color} 14%, transparent)`, color }}>{c.team ? `Time ${c.team}` : 'Sem time'}</span></div>
+        <div className="gm-who-t" style={{ flex: 1 }}><p>{c.name}</p><span className="gm-pill" style={{ background: `color-mix(in srgb, ${color} 14%, transparent)`, color }}>{c.team ? `Time ${c.team}` : 'Sem time'}</span><RampBox c={c} d={d} onField={onField} /></div>
         <SaveBtn dirty={dirty} st={st} onClick={() => onSave(c.id)} disabled={bulk} />
       </div>
       <div className="gm-card-b">
@@ -222,7 +232,7 @@ export function GoalsManager({ closers: initialClosers, month: initialMonth, com
   }, [filtered])
 
   const onField = useCallback((id: string, key: string, v: number) => {
-    setDrafts(prev => { const cur = prev[id] ?? EMPTY; return { ...prev, [id]: key === 'geral' ? { ...cur, goalSales: v } : { ...cur, byV: { ...cur.byV, [key]: v } } } })
+    setDrafts(prev => { const cur = prev[id] ?? EMPTY; return { ...prev, [id]: key === 'ramp' ? { ...cur, ramp: v === 1 } : key === 'geral' ? { ...cur, goalSales: v } : { ...cur, byV: { ...cur.byV, [key]: v } } } })
     setRows(prev => (prev[id] ? (() => { const n = { ...prev }; delete n[id]; return n })() : prev))
   }, [])
 
@@ -232,10 +242,10 @@ export function GoalsManager({ closers: initialClosers, month: initialMonth, com
     setRows(prev => ({ ...prev, [id]: { status: 'saving' } }))
     try {
       const res = await fetch('/api/intel/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: id, month, goal_sales: d.goalSales, goal_ambassador: b0?.goalAmbassador ?? d.goalAmbassador, goals_by_vertical: { ...(b0?.byV ?? {}), ...d.byV } }) })
+        body: JSON.stringify({ user_id: id, month, goal_sales: d.goalSales, goal_ambassador: b0?.goalAmbassador ?? d.goalAmbassador, goals_by_vertical: { ...(b0?.byV ?? {}), ...d.byV }, ramp: d.ramp }) })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) { setRows(prev => ({ ...prev, [id]: { status: 'error', msg: data.error ?? 'Erro ao salvar' } })); return false }
-      setBase(prev => ({ ...prev, [id]: { goalSales: d.goalSales, goalAmbassador: prev[id]?.goalAmbassador ?? d.goalAmbassador, byV: { ...(prev[id]?.byV ?? {}), ...d.byV } } }))
+      setBase(prev => ({ ...prev, [id]: { goalSales: d.goalSales, goalAmbassador: prev[id]?.goalAmbassador ?? d.goalAmbassador, byV: { ...(prev[id]?.byV ?? {}), ...d.byV }, ramp: d.ramp } }))
       setRows(prev => ({ ...prev, [id]: { status: 'saved' } }))
       timers.current.push(window.setTimeout(() => setRows(prev => (prev[id]?.status === 'saved' ? (() => { const n = { ...prev }; delete n[id]; return n })() : prev)), 3000))
       return true
@@ -275,7 +285,7 @@ export function GoalsManager({ closers: initialClosers, month: initialMonth, com
       const before = Object.fromEntries(((data.closers ?? []) as any[]).map(c => [c.id, toDraft(c)])) as Record<string, Draft>
       setDrafts(cur => { const next = { ...cur }
         for (const c of visible) { const p = before[c.id], now = cur[c.id]; if (!p || !now) continue
-          const nd: Draft = { goalSales: now.goalSales || p.goalSales, goalAmbassador: now.goalAmbassador, byV: { ...now.byV } }
+          const nd: Draft = { goalSales: now.goalSales || p.goalSales, goalAmbassador: now.goalAmbassador, byV: { ...now.byV }, ramp: now.ramp }
           for (const v of TEAMS.find(t => t.key === teamOf(c))!.verticals) if (!nd.byV[v]) nd.byV[v] = p.byV[v] || 0
           if (!same(nd, now)) next[c.id] = nd }
         return next })

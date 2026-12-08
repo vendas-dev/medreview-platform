@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { requireSuper } from '@/lib/campaigns/auth'
+import { getSession } from '@/lib/campaigns/auth'
 import { computeRealizadoAno } from '@/lib/dashboard/metaAnoServer'
 
 export const dynamic = 'force-dynamic'
 
-// Meta do ano (Forecast): quanto já foi vendido de 1º de janeiro até hoje. Só superadmin (mesma regra do resto do forecast).
+// Meta do ano: quanto já foi vendido de 1º de janeiro até hoje (só o total da empresa, sem detalhe). Qualquer usuário logado: Forecast (superadmin) e home dos closers.
 export async function GET() {
-  const auth = await requireSuper(); if (!auth.ok) return auth.res
+  if (!(await getSession())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   try {
     return NextResponse.json(await computeRealizadoAno(createAdminClient()), { headers: { 'Cache-Control': 'no-store' } })
   } catch (e: any) {

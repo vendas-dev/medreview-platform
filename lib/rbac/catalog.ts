@@ -51,6 +51,7 @@ export const MODULE_SECTIONS: ModuleSection[] = [
       { key: 'vendas-gerais',      label: 'Vendas Gerais',      only: 'superadmin' },
       { key: 'vendas-individuais', label: 'Vendas Individuais', only: 'superadmin' },
       { key: 'trocas-venda',       label: 'Trocas de Venda' },
+      { key: 'comissionamento',    label: 'Comissionamento', hint: 'Consultor vê só o dele; superadmin vê todos' },
     ],
   },
   {

@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const body = await req.json()
-  const { user_id, month, goal_sales, goal_ambassador, goals_by_vertical } = body
+  const { user_id, month, goal_sales, goal_ambassador, goals_by_vertical, ramp } = body
 
   if (!user_id || !month) {
     return NextResponse.json({ error: 'user_id e month obrigatórios' }, { status: 400 })
@@ -62,6 +62,7 @@ export async function POST(req: NextRequest) {
         goal_sales:        goal_sales        ?? 0,
         goal_ambassador:   goal_ambassador    ?? 0,
         goals_by_vertical: goals_by_vertical  ?? {},
+        ...(typeof ramp === 'boolean' ? { ramp } : {}),     // rampagem do mês (só entra quando enviada)
         updated_at:        new Date().toISOString(),
       },
       { onConflict: 'user_id,month' }

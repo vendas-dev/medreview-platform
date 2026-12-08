@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
+import { MetaAnoForecast } from './MetaAnoForecast'
 import {
   Play, CheckCircle2, Circle, Lock, Clock, ArrowRight,
   BookOpen, Video, HelpCircle, Trophy, Zap, Target,
@@ -829,6 +830,9 @@ export function UserDashboard({ userName, avatarUrl, teamName, completed, total,
 
   return (
     <div style={{ padding: 'clamp(14px,3vw,28px)', maxWidth: 1080, margin: '0 auto' }}>
+
+      {/* Banner da meta do ano (mascotes + régua 60 → 72 mi): o mesmo do Forecast e do Telão Completo */}
+      <div style={{ marginBottom: 14 }}><MetaAnoForecast /></div>
 
       {/* ── MEU DESEMPENHO COMERCIAL ─────────────────────────── */}
       {commercial && (

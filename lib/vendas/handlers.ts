@@ -19,7 +19,7 @@ const MIGRACAO_LINKS = 'Falta rodar o SQL dos links extras da troca no Supabase 
 const semExtrasVazios = (v: TrocaInput) => { const { hubspot_url_2, botmaker_url_2, ...base } = v; return { ...base, ...(hubspot_url_2 ? { hubspot_url_2 } : {}), ...(botmaker_url_2 ? { botmaker_url_2 } : {}) } }
 
 /** Erro de banco → resposta. Sem vazar detalhe interno; "tabela/coluna não existe" vira o aviso de migração. */
-function dbErr(e: any): R {
+export function dbErr(e: any): R {
   const m = String(e?.message ?? '')
   if (/hubspot_url_2|botmaker_url_2/i.test(m)) return err(503, MIGRACAO_LINKS, { migracao: true })
   if (/\bobs\b|obs_updated|sale_swap_requests|sales_edit_log|schema cache/i.test(m)) return err(503, MIGRACAO, { migracao: true })
@@ -29,10 +29,10 @@ function dbErr(e: any): R {
 
 const VENDA_COLS = 'id, occurred_at, transaction_id, vertical, product, value, coupon_code, lead_name, email, phone, payment_type, payment_installments, total_installments, is_recurring, installment_number, ambassador_name, seller_type, closer_id, closer_name, closer_hubspot_id, co_closer_id, co_closer_hubspot_id, transferred_at, sale_type, obs, obs_updated_at, is_refunded, refunded_at, refund_reason'
 const VERTICAIS_FILTRO = ['medreview', 'anestreview', 'oftreview', 'ortopreview', 'vascreview']
-const normName = (s?: string | null) => (s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
+export const normName = (s?: string | null) => (s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
 
 // ── Filtros ───────────────────────────────────────────────────────────────────────────────────
-interface Filtros { from: string | null; to: string | null; vertical: string | null; recorrentes: boolean; inativos: boolean; team: string | null; closerId: string | null; status: 'pendente' | 'resolvida' | 'concedida' | 'negada' | null }
+export interface Filtros { from: string | null; to: string | null; vertical: string | null; recorrentes: boolean; inativos: boolean; team: string | null; closerId: string | null; status: 'pendente' | 'resolvida' | 'concedida' | 'negada' | null }
 function parseFiltros(sp: URLSearchParams, opts: { periodoObrigatorio: boolean }): { ok: true; f: Filtros } | { ok: false; error: string } {
   let from = sp.get('from'), to = sp.get('to')
   if (!from && !to && opts.periodoObrigatorio) { const m = monthBoundsSaoPaulo(todayInSaoPaulo().slice(0, 7)); from = m.start; to = m.end }
@@ -74,16 +74,16 @@ async function fetchAll(build: (from: number, to: number) => PromiseLike<{ data:
 // ── Atribuição venda → closer: a MESMA regra do Dados Gerais (matchesCloser do dashboard) ────────────────────────────────────────
 // É do closer se closer_id OU closer_hubspot_id bate (principal) e TAMBÉM se co_closer_id OU co_closer_hubspot_id bate (co-closer: troca/transferência).
 // Os dois recebem o valor cheio, como nos cartões do Dados Gerais. O total geral conta cada venda UMA vez.
-type CloserRef = { id: string; hubspot_id?: string | null }
-const hub = (v: any) => (v == null ? '' : String(v).trim())
-function papelNaVenda(e: any, c: CloserRef): 'principal' | 'co' | null {
+export type CloserRef = { id: string; hubspot_id?: string | null }
+export const hub = (v: any) => (v == null ? '' : String(v).trim())
+export function papelNaVenda(e: any, c: CloserRef): 'principal' | 'co' | null {
   if ((e.closer_id && e.closer_id === c.id) || (hub(c.hubspot_id) && hub(e.closer_hubspot_id) === hub(c.hubspot_id))) return 'principal'
   if ((e.co_closer_id && e.co_closer_id === c.id) || (hub(c.hubspot_id) && hub(e.co_closer_hubspot_id) === hub(c.hubspot_id))) return 'co'
   return null
 }
 /** Vendas em que algum dos closers é o principal OU o co-closer, sem repetir venda. `cols` precisa ter id e as colunas de atribuição.
  *  Por id: o banco filtra. Por hubspot: busca as vendas com hubspot preenchido e casa com TRIM aqui (um id com espaço sobrando ainda casa, como no Dados Gerais). */
-async function vendasDosClosers(ctx: Ctx, cs: CloserRef[], f: Filtros, cols: string, cap = 20000, comReembolsadas = false) {
+export async function vendasDosClosers(ctx: Ctx, cs: CloserRef[], f: Filtros, cols: string, cap = 20000, comReembolsadas = false) {
   const ids = cs.map(c => c.id), temHub = cs.some(c => hub(c.hubspot_id))
   const consultas: [string, 'in' | 'notnull', string[]?][] = [['closer_id', 'in', ids], ['co_closer_id', 'in', ids]]
   if (temHub) consultas.push(['closer_hubspot_id', 'notnull'], ['co_closer_hubspot_id', 'notnull'])
@@ -107,7 +107,7 @@ const porDataDesc = (a: any, b: any) => Date.parse(b.occurred_at) - Date.parse(a
 const soma = (rows: { value: number | null }[]) => Math.round(rows.reduce((s, r) => s + (Number(r.value) || 0), 0) * 100) / 100
 
 // ── Closer do usuário (hubspot_id → closers; fallback por nome — igual ao Telão) ──────────────
-async function resolveCloser(ctx: Ctx): Promise<{ id: string; name: string; avatar_url: string | null; hubspot_id: string | null } | null> {
+export async function resolveCloser(ctx: Ctx): Promise<{ id: string; name: string; avatar_url: string | null; hubspot_id: string | null } | null> {
   const cols = 'id, name, avatar_url, hubspot_id'
   if (ctx.hubspotId) { const { data } = await ctx.admin.from('closers').select(cols).eq('hubspot_id', ctx.hubspotId).maybeSingle(); if (data) return data }
   const n = normName(ctx.name)
