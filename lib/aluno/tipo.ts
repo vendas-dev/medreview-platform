@@ -1,6 +1,6 @@
 // Validador de Tipo de Aluno — lógica pura (sem rede): valida o e-mail e traduz a resposta da integração (n8n) em algo que a tela mostra.
 export type TipoAluno = 'Novo aluno' | 'Ex-aluno' | 'Aluno'
-export interface ResultadoAluno { tipo: TipoAluno; inicio: string | null; fim: string | null; ativas: number; expiradas: number }
+export interface ResultadoAluno { tipo: TipoAluno; inicio: string | null; fim: string | null; ativas: number; expiradas: number; produto: string | null }
 
 /** Mesmo valor fixo que a integração espera para seguir o ramo do validador. */
 export const DEAL_ID_VALIDADOR = 'validador'
@@ -45,7 +45,7 @@ export function lerResposta(bruto: unknown): ResultadoAluno | null {
   const tipo: TipoAluno | null = t === 'novo aluno' ? 'Novo aluno' : t === 'ex-aluno' || t === 'ex aluno' ? 'Ex-aluno' : t === 'aluno' ? 'Aluno' : null
   if (!tipo) return null
   const aluno = tipo === 'Aluno'
-  return { tipo, inicio: aluno ? txt(o.data_matricula_recente_ativa_inicio) : null, fim: aluno ? txt(o.data_matricula_recente_ativa_fim) : null, ativas: num(o.matriculas_ativas), expiradas: num(o.matriculas_expiradas) }
+  return { tipo, inicio: aluno ? txt(o.data_matricula_recente_ativa_inicio) : null, fim: aluno ? txt(o.data_matricula_recente_ativa_fim) : null, ativas: num(o.matriculas_ativas), expiradas: num(o.matriculas_expiradas), produto: tipo === 'Novo aluno' ? null : txt(o.produto_matricula_recente) }
 }
 
 /** "2026-11-22 23:59:59" → "22/11/2026" (sem passar por Date: não sofre com fuso). */

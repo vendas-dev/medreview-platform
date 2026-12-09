@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { UserCheck, Mail, ArrowRight, Loader2, AlertCircle, CheckCircle2, UserPlus, History, CalendarRange, Copy, Check, RotateCcw, IdCard, type LucideIcon } from 'lucide-react'
 import { cpfValido, dataBR, diasAte, emailValido, mascararCpf, normalizarEmail, progressoMatricula, type TipoAluno, type TipoBusca } from '@/lib/aluno/tipo'
 
-interface Resp { busca: TipoBusca; valor: string; tipo: TipoAluno; inicio: string | null; fim: string | null; ativas: number; expiradas: number }
+interface Resp { busca: TipoBusca; valor: string; tipo: TipoAluno; inicio: string | null; fim: string | null; ativas: number; expiradas: number; produto: string | null }
 const COR: Record<TipoAluno, { c: string; icone: LucideIcon; frase: string }> = {
   'Aluno':      { c: '#16a34a', icone: CheckCircle2, frase: 'Já é aluno, com matrícula ativa.' },
   'Ex-aluno':   { c: '#d97706', icone: History,      frase: 'Já foi aluno, mas não tem matrícula ativa agora.' },
@@ -68,7 +68,8 @@ export function ValidadorAlunoClient() {
   async function copiar() {
     if (!res) return
     const per = res.tipo === 'Aluno' ? ` (matrícula ${dataBR(res.inicio)} → ${dataBR(res.fim)})` : ''
-    try { await navigator.clipboard.writeText(`${res.valor}: ${res.tipo}${per}`); setCopiado(true); setTimeout(() => setCopiado(false), 1800) } catch { /* sem permissão de área de transferência */ }
+    const prod = res.produto ? ` · ${res.produto}` : ''
+    try { await navigator.clipboard.writeText(`${res.valor}: ${res.tipo}${prod}${per}`); setCopiado(true); setTimeout(() => setCopiado(false), 1800) } catch { /* sem permissão de área de transferência */ }
   }
 
   const acc = res ? COR[res.tipo].c : 'var(--primary)'
@@ -143,6 +144,7 @@ export function ValidadorAlunoClient() {
                 <motion.div className="va-per" initial={rm ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: dur(0.3), duration: dur(0.4) }}>
                   <div className="va-per-t"><CalendarRange size={14} />Matrícula ativa mais recente</div>
                   <div className="va-tiles">
+                    {res.produto && <div className="va-tile va-tile-w"><span>Produto</span><b data-v="validador-produto">{res.produto}</b></div>}
                     <div className="va-tile"><span>Início</span><b data-v="validador-inicio">{dataBR(res.inicio)}</b></div>
                     <div className="va-tile"><span>Fim</span><b data-v="validador-fim">{dataBR(res.fim)}</b></div>
                   </div>
@@ -155,6 +157,13 @@ export function ValidadorAlunoClient() {
                       <div className="va-prog-l"><span>{pct}% do período</span>{dias !== null && <span><Dias dias={dias} anima={!rm} /></span>}</div>
                     </div>
                   )}
+                </motion.div>
+              )}
+
+              {res.tipo === 'Ex-aluno' && res.produto && (
+                <motion.div className="va-per" initial={rm ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: dur(0.3), duration: dur(0.4) }}>
+                  <div className="va-per-t"><CalendarRange size={14} />Última matrícula</div>
+                  <div className="va-tiles"><div className="va-tile va-tile-w"><span>Produto</span><b data-v="validador-produto">{res.produto}</b></div></div>
                 </motion.div>
               )}
 
@@ -227,6 +236,8 @@ const CSS = `
 .va-tile{padding:12px 14px;border-radius:14px;background:var(--secondary)}
 .va-tile span{display:block;font-size:11.5px;color:var(--muted-foreground)}
 .va-tile b{display:block;margin-top:2px;font-size:clamp(18px,4.6vw,22px);font-weight:800;letter-spacing:-.025em;color:var(--foreground);font-variant-numeric:tabular-nums}
+.va-tile-w{grid-column:1/-1}
+.va-tile-w b{font-size:clamp(15px,3.8vw,17px);line-height:1.3;letter-spacing:-.01em}
 .va-prog{margin-top:16px}
 .va-track{position:relative;height:10px;border-radius:99px;background:var(--secondary)}
 .va-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 55%,transparent),var(--acc))}
