@@ -1,10 +1,10 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { UserCheck, Mail, ArrowRight, Loader2, AlertCircle, CheckCircle2, UserPlus, History, CalendarRange, Copy, Check, RotateCcw, type LucideIcon } from 'lucide-react'
-import { dataBR, diasAte, emailValido, normalizarEmail, progressoMatricula, type TipoAluno } from '@/lib/aluno/tipo'
+import { UserCheck, Mail, ArrowRight, Loader2, AlertCircle, CheckCircle2, UserPlus, History, CalendarRange, Copy, Check, RotateCcw, IdCard, type LucideIcon } from 'lucide-react'
+import { cpfValido, dataBR, diasAte, emailValido, mascararCpf, normalizarEmail, progressoMatricula, type TipoAluno, type TipoBusca } from '@/lib/aluno/tipo'
 
-interface Resp { email: string; tipo: TipoAluno; inicio: string | null; fim: string | null; ativas: number; expiradas: number }
+interface Resp { busca: TipoBusca; valor: string; tipo: TipoAluno; inicio: string | null; fim: string | null; ativas: number; expiradas: number }
 const COR: Record<TipoAluno, { c: string; icone: LucideIcon; frase: string }> = {
   'Aluno':      { c: '#16a34a', icone: CheckCircle2, frase: 'Já é aluno, com matrícula ativa.' },
   'Ex-aluno':   { c: '#d97706', icone: History,      frase: 'Já foi aluno, mas não tem matrícula ativa agora.' },
@@ -35,37 +35,40 @@ function Dias({ dias, anima }: { dias: number; anima: boolean }) {
 
 export function ValidadorAlunoClient() {
   const rm = !!useReducedMotion()
-  const [email, setEmail] = useState('')
+  const [busca, setBusca] = useState<TipoBusca>('email')
+  const [email, setEmail] = useState('')                // o que está no campo: e-mail, ou o CPF já com máscara
   const [carregando, setCarregando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [res, setRes] = useState<Resp | null>(null)
   const [copiado, setCopiado] = useState(false)
-  const [recentes, setRecentes] = useState<{ email: string; tipo: TipoAluno }[]>([])
+  const [recentes, setRecentes] = useState<{ busca: TipoBusca; valor: string; tipo: TipoAluno }[]>([])
   const [tremida, setTremida] = useState(0)
   const ref = useRef<HTMLInputElement>(null)
 
-  async function validar(e?: React.FormEvent, forcado?: string) {
+  async function validar(e?: React.FormEvent, forcado?: { busca: TipoBusca; valor: string }) {
     e?.preventDefault()
     if (carregando) return
-    const em = normalizarEmail(forcado ?? email)
+    const b = forcado?.busca ?? busca
+    const v = b === 'cpf' ? mascararCpf(forcado?.valor ?? email) : normalizarEmail(forcado?.valor ?? email)
     setRes(null)
-    if (!emailValido(em)) { setErro('Digite um e-mail válido.'); setTremida(x => x + 1); return }
-    if (forcado) setEmail(em)
+    if (b === 'cpf' ? !cpfValido(v) : !emailValido(v)) { setErro(b === 'cpf' ? 'Digite um CPF válido.' : 'Digite um e-mail válido.'); setTremida(x => x + 1); return }
+    if (forcado) { setBusca(b); setEmail(v) }
     setErro(null); setCarregando(true)
     try {
-      const r = await fetch('/api/validador-aluno', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em }) })
+      const r = await fetch('/api/validador-aluno', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b === 'cpf' ? { tipoBusca: 'cpf', cpf: v } : { tipoBusca: 'email', email: v }) })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) { setErro(j?.error ?? 'Não foi possível validar agora.'); setTremida(x => x + 1) }
-      else { setRes(j as Resp); setRecentes(l => [{ email: j.email, tipo: j.tipo as TipoAluno }, ...l.filter(x => x.email !== j.email)].slice(0, 5)) }
+      else { setRes(j as Resp); setRecentes(l => [{ busca: j.busca as TipoBusca, valor: j.valor, tipo: j.tipo as TipoAluno }, ...l.filter(x => !(x.busca === j.busca && x.valor === j.valor))].slice(0, 5)) }
     } catch { setErro('Sem conexão. Tente de novo.'); setTremida(x => x + 1) }
     finally { setCarregando(false) }
   }
 
+  function trocarBusca(b: TipoBusca) { if (b === busca) return; setBusca(b); setEmail(''); setErro(null); setRes(null); setCopiado(false); setTimeout(() => ref.current?.focus(), 0) }
   function nova() { setRes(null); setErro(null); setEmail(''); setCopiado(false); ref.current?.focus() }
   async function copiar() {
     if (!res) return
     const per = res.tipo === 'Aluno' ? ` (matrícula ${dataBR(res.inicio)} → ${dataBR(res.fim)})` : ''
-    try { await navigator.clipboard.writeText(`${res.email}: ${res.tipo}${per}`); setCopiado(true); setTimeout(() => setCopiado(false), 1800) } catch { /* sem permissão de área de transferência */ }
+    try { await navigator.clipboard.writeText(`${res.valor}: ${res.tipo}${per}`); setCopiado(true); setTimeout(() => setCopiado(false), 1800) } catch { /* sem permissão de área de transferência */ }
   }
 
   const acc = res ? COR[res.tipo].c : 'var(--primary)'
@@ -86,13 +89,23 @@ export function ValidadorAlunoClient() {
       <motion.header className="va-head" initial={rm ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: dur(0.5), ease: [0.22, 1, 0.36, 1] }}>
         <div className="va-badge"><span className="va-ring" aria-hidden /><UserCheck size={26} /></div>
         <h1>Validador de Tipo de Aluno</h1>
-        <p>Digite o e-mail do lead e descubra na hora se é <b>novo aluno</b>, <b>ex-aluno</b> ou <b>aluno</b>.</p>
+        <p>Busque o lead pelo <b>e-mail</b> ou pelo <b>CPF</b> e descubra na hora se é <b>novo aluno</b>, <b>ex-aluno</b> ou <b>aluno</b>.</p>
       </motion.header>
+
+      <div className="va-seg" role="tablist" aria-label="Buscar por">
+        {(['email', 'cpf'] as const).map(b => (
+          <button key={b} type="button" role="tab" aria-selected={busca === b} data-v={`validador-busca-${b}`} className={busca === b ? 'on' : ''} onClick={() => trocarBusca(b)}>
+            {b === 'email' ? <Mail size={15} /> : <IdCard size={15} />}{b === 'email' ? 'E-mail' : 'CPF'}
+          </button>
+        ))}
+      </div>
 
       <motion.form onSubmit={validar} initial={rm ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: dur(0.5), delay: dur(0.08), ease: [0.22, 1, 0.36, 1] }}>
         <motion.div key={tremida} className={`va-bar${erro ? ' err' : ''}`} animate={!rm && tremida ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }} transition={{ duration: 0.38 }}>
-          <Mail size={20} className="va-mail" aria-hidden />
-          <input ref={ref} data-v="validador-email" type="email" inputMode="email" autoComplete="off" autoFocus value={email} onChange={e => setEmail(e.target.value)} placeholder="email@do-lead.com" aria-label="E-mail do lead" aria-invalid={!!erro} />
+          {busca === 'cpf' ? <IdCard size={20} className="va-mail" aria-hidden /> : <Mail size={20} className="va-mail" aria-hidden />}
+          {busca === 'cpf'
+            ? <input key="cpf" ref={ref} data-v="validador-cpf" type="text" inputMode="numeric" autoComplete="off" autoFocus maxLength={14} value={email} onChange={e => setEmail(mascararCpf(e.target.value))} placeholder="000.000.000-00" aria-label="CPF do lead" aria-invalid={!!erro} />
+            : <input key="email" ref={ref} data-v="validador-email" type="email" inputMode="email" autoComplete="off" autoFocus value={email} onChange={e => setEmail(e.target.value)} placeholder="email@do-lead.com" aria-label="E-mail do lead" aria-invalid={!!erro} />}
           <motion.button data-v="validador-enviar" type="submit" disabled={carregando || !email.trim()} whileHover={rm ? undefined : { scale: 1.03 }} whileTap={rm ? undefined : { scale: 0.96 }}>
             {carregando ? <Loader2 size={18} className="va-spin" /> : <>Validar<ArrowRight size={17} /></>}
           </motion.button>
@@ -113,14 +126,14 @@ export function ValidadorAlunoClient() {
             </motion.div>
           )}
           {res && !carregando && (() => { const { c, icone: Icone, frase } = COR[res.tipo]; return (
-            <motion.section key={res.email + res.tipo} data-v="validador-resultado" data-tipo={res.tipo} className="va-card va-res" style={{ ['--acc' as string]: c }}
+            <motion.section key={res.busca + res.valor + res.tipo} data-v="validador-resultado" data-tipo={res.tipo} className="va-card va-res" style={{ ['--acc' as string]: c }}
               initial={rm ? false : { opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 24 }}>
               <div className="va-res-top">
                 <motion.div className="va-res-ico" initial={rm ? false : { scale: 0.4, rotate: -14 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 320, damping: 16, delay: dur(0.12) }}>
                   <span className="va-pop" aria-hidden /><Icone size={30} />
                 </motion.div>
                 <div style={{ minWidth: 0 }}>
-                  <div className="va-mail-r">{res.email}</div>
+                  <div className="va-mail-r" data-v="validador-valor">{res.busca === 'cpf' ? `CPF ${res.valor}` : res.valor}</div>
                   <motion.div className="va-tipo" initial={rm ? false : { opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: dur(0.18), duration: dur(0.35) }}>{res.tipo}</motion.div>
                   <div className="va-frase">{frase}</div>
                 </div>
@@ -159,9 +172,9 @@ export function ValidadorAlunoClient() {
           <div className="va-rec-t">Consultados agora há pouco</div>
           <div className="va-rec-l">
             {recentes.map(r => (
-              <button key={r.email} type="button" onClick={() => validar(undefined, r.email)} disabled={carregando} title={`Consultar de novo: ${r.email}`}>
+              <button key={r.busca + r.valor} type="button" onClick={() => validar(undefined, { busca: r.busca, valor: r.valor })} disabled={carregando} title={`Consultar de novo: ${r.valor}`}>
                 <i style={{ background: COR[r.tipo].c }} />
-                <span>{r.email}</span><em>{r.tipo}</em>
+                <span>{r.valor}</span><em>{r.tipo}</em>
               </button>
             ))}
           </div>
@@ -181,6 +194,9 @@ const CSS = `
 .va-head h1{margin:0;font-size:clamp(24px,5vw,32px);font-weight:800;letter-spacing:-.035em;color:var(--foreground);line-height:1.1}
 .va-head p{margin:10px auto 0;max-width:430px;font-size:14px;line-height:1.5;color:var(--muted-foreground)}
 .va-head p b{color:var(--foreground);font-weight:700;white-space:nowrap}
+.va-seg{display:flex;gap:4px;width:max-content;margin:0 auto 14px;padding:4px;border-radius:14px;background:var(--secondary);border:1px solid var(--border)}
+.va-seg button{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 16px;border:0;border-radius:10px;background:transparent;color:var(--muted-foreground);font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,color .15s}
+.va-seg button.on{background:var(--card);color:var(--foreground);box-shadow:0 2px 8px -3px rgba(0,0,0,.35)}
 .va-bar{position:relative;display:flex;align-items:center;gap:10px;height:64px;padding:0 8px 0 18px;border-radius:20px;background:var(--card);border:1.5px solid var(--border);box-shadow:0 14px 34px -22px rgba(0,0,0,.45);overflow:hidden;transition:border-color .2s,box-shadow .2s}
 .va-bar:focus-within{border-color:color-mix(in srgb,var(--primary) 70%,var(--border));box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 18%,transparent),0 14px 34px -22px rgba(0,0,0,.45)}
 .va-bar.err{border-color:color-mix(in srgb,#ef4444 65%,var(--border));box-shadow:0 0 0 4px color-mix(in srgb,#ef4444 14%,transparent)}

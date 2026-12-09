@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { DEAL_ID_VALIDADOR, URL_PADRAO, emailValido, lerResposta, normalizarEmail } from '@/lib/aluno/tipo'
+import { URL_PADRAO, cpfValido, emailValido, lerResposta, mascararCpf, montarPayload, normalizarEmail, type TipoBusca } from '@/lib/aluno/tipo'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
@@ -14,13 +14,14 @@ export async function POST(req: Request) {
   if (!perfil) return NextResponse.json({ error: 'Perfil não encontrado.' }, { status: 403 })
 
   const corpo = await req.json().catch(() => null)
-  const email = normalizarEmail(corpo?.email)
-  if (!emailValido(email)) return NextResponse.json({ error: 'Digite um e-mail válido.' }, { status: 400 })
+  const busca: TipoBusca = corpo?.tipoBusca === 'cpf' ? 'cpf' : 'email'          // sem o campo = e-mail (como sempre foi)
+  const valor = busca === 'cpf' ? mascararCpf(corpo?.cpf) : normalizarEmail(corpo?.email)
+  if (busca === 'cpf' ? !cpfValido(valor) : !emailValido(valor)) return NextResponse.json({ error: busca === 'cpf' ? 'Digite um CPF válido.' : 'Digite um e-mail válido.' }, { status: 400 })
 
   const url = process.env.TIPO_ALUNO_WEBHOOK_URL || URL_PADRAO
   let r: Response
   try {
-    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, dealId: DEAL_ID_VALIDADOR }), cache: 'no-store', signal: AbortSignal.timeout(25_000) })
+    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(montarPayload(busca, valor)), cache: 'no-store', signal: AbortSignal.timeout(25_000) })
   } catch (e) {
     const nome = (e as { name?: string } | null)?.name
     const demorou = nome === 'TimeoutError' || nome === 'AbortError'
@@ -32,5 +33,5 @@ export async function POST(req: Request) {
   try { json = JSON.parse(texto) } catch { /* resposta vazia ou não-JSON */ }
   const resultado = lerResposta(json)
   if (!resultado) return NextResponse.json({ error: 'A integração respondeu em um formato que não reconheço.' }, { status: 502 })
-  return NextResponse.json({ email, ...resultado })
+  return NextResponse.json({ busca, valor, ...resultado })
 }
