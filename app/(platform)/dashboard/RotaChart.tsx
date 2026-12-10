@@ -1,10 +1,10 @@
 'use client'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { buildRota, wdLabel } from '@/lib/dashboard/projecao'
-import { fmtDataBR, fmtMi, fmtReais, metaRadarOf, MONTHS_PT, niceScale, radarOf, serieDe, type YoYData } from '@/lib/dashboard/yoy'
+import { fmtDataBR, fmtMi, fmtReais, alinhamentoTxt, metaRadarOf, MONTHS_PT, niceScale, projecaoOf, radarOf, serieDe, type YoYData } from '@/lib/dashboard/yoy'
 
 // ══ Receita acumulada do mês: ano passado × este ano × rota para a meta ═══════════════════════════════════════════════════
-// 2026 (azul, até o último dia FECHADO) · rota para a meta (laranja tracejado) · ano passado (cinza, dia da semana com dia da semana)
+// 2026 (azul, até o último dia FECHADO) · rota para a meta (laranja tracejado) · ano passado (cinza, mesma data de 2025)
 // Os 3 cartões de cima são também a legenda: passar o mouse num deles destaca a linha.
 const C26 = '#3b82f6', CROTA = '#f97316', CREF = '#94a3b8'
 type Foco = 'cur' | 'rota' | 'ref' | null
@@ -47,7 +47,7 @@ export function RotaChart({ data }: { data: YoYData }) {
   const [wrap, W] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null), [foco, setFoco] = useState<Foco>(null)
   const s = useMemo(() => serieDe(data, 'total'), [data]), meta = metaRadarOf(data, 'total')
-  const r = useMemo(() => buildRota(s, meta, radarOf(data, 'total')), [s, meta, data])
+  const r = useMemo(() => buildRota(s, meta, radarOf(data, 'total'), projecaoOf(data, 'total')), [s, meta, data])
   const mes = MONTHS_PT[+data.month.slice(5) - 1], N = r.N, D = r.D, F = r.ultimoFechado, rd = data.prevDates ?? []
   const temRota = r.fatorRota !== null, semBase = !(r.refTotal > 0)
   const maxV = Math.max(meta, r.refTotal, r.curHoje, 1), sc = useMemo(() => niceScale(maxV * 1.04), [maxV])
@@ -77,7 +77,7 @@ export function RotaChart({ data }: { data: YoYData }) {
       <style>{RC_CSS}</style>
       <header className="rc-head">
         <h3 className="rc-title">Receita acumulada em {mes}</h3>
-        <p className="rc-sub">{data.yearCur} até {nomeFech} (dia fechado) · {data.yearPrev} comparado dia da semana com dia da semana{rd.length ? ` (${dm(rd[0])} a ${dm(rd[N - 1])}/${rd[N - 1].slice(0, 4)})` : ''} · receita aprovada, por dia da venda</p>
+        <p className="rc-sub">{data.yearCur} até {nomeFech} (dia fechado) · {data.yearPrev} comparado por {alinhamentoTxt(data.month)}{rd.length ? ` (${dm(rd[0])} a ${dm(rd[N - 1])}/${rd[N - 1].slice(0, 4)})` : ''} · receita aprovada, por dia da venda</p>
       </header>
       {!semBase && cF && (
         <div className="rc-kpis">

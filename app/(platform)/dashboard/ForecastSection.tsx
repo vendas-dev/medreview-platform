@@ -531,7 +531,7 @@ export function ForecastSection({ commercial }: { commercial: ForecastCommercial
   const [history, setHistory] = useState<HistoryData | null>(null)
   const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   const [error, setError] = useState(false)
-  // A leitura ÚNICA do mês e do ano passado (dia da semana com dia da semana): alimenta o topo, o gráfico, as cartas, a tabela e o Radar. Por isso todos mostram o mesmo número.
+  // A leitura ÚNICA do mês e do ano passado (mesma data de 2025; nov/2026 segue o dia da semana): alimenta o topo, o gráfico, as cartas, a tabela e o Radar. Por isso todos mostram o mesmo número.
   const [yoy, setYoy] = useState<YoYData | null>(null)
   const [yoyAt, setYoyAt] = useState<number | null>(null)
   const [yoyError, setYoyError] = useState(false)

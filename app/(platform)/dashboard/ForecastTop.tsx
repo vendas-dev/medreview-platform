@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { TrendingUp } from 'lucide-react'
-import { fmtMi, fmtReais, MONTHS_PT, metaOf, projecaoOf, VKEYS, VLABEL, type VKey, type YoYData } from '@/lib/dashboard/yoy'
+import { alinhamentoTxt, fmtMi, fmtReais, MONTHS_PT, metaOf, projecaoOf, VKEYS, VLABEL, type VKey, type YoYData } from '@/lib/dashboard/yoy'
 
 // ══ Topo do Forecast: UM número (a projeção de fechamento), os três que o explicam e a barra da meta ═══════════════════════
 // Tudo sai de lib/dashboard/projecao.ts — a mesma conta da tabela, da rota, do Radar Diário, do KPI de Vendas e da página inicial.
@@ -54,7 +54,7 @@ export function ForecastTop({ data, updatedAt, error, recorrencia, links }: { da
         <div className="ft-stats">
           <div className="ft-stat" title={fmtReais(p.realizado)}><span>Realizado</span><b><Big v={p.realizado} /></b><small>{temMeta ? `${pct0(p.realizado / p.meta * 100)} da meta` : 'até hoje'}</small></div>
           <div className="ft-stat" title={temMeta ? fmtReais(p.meta) : 'Cadastre a meta do mês'}><span>Meta do mês</span><b>{temMeta ? <Big v={p.meta} /> : '—'}</b><small>{temMeta ? (p.faltaPraMeta > 0 ? `faltam ${fmtMi(p.faltaPraMeta)}` : 'batida') : 'não cadastrada'}</small></div>
-          <div className="ft-stat" data-testid="ft-ritmo" title="O que vendemos nos dias fechados ÷ o que o ano passado vendeu nos mesmos dias"><span>Ritmo</span><b className={p.ritmo >= 1 ? 'ft-upc' : 'ft-downc'}>{p.fonte === 'dias' ? sg((p.ritmo - 1) * 100) : '—'}</b><small>{ritmoTxt}</small></div>
+          <div className="ft-stat" data-testid="ft-ritmo" title="O que vendemos até ontem ÷ o que o ano passado vendeu até a mesma data"><span>Ritmo</span><b className={p.ritmo >= 1 ? 'ft-upc' : 'ft-downc'}>{p.fonte === 'dias' ? sg((p.ritmo - 1) * 100) : '—'}</b><small>{ritmoTxt}</small></div>
         </div>
       </div>
       <div className="ft-track" data-testid="ft-track" role="img" aria-label={`Realizado ${fmtReais(p.realizado)}${temMeta ? `, meta ${fmtReais(p.meta)}` : ''}, projeção ${fmtReais(p.projecao)}`}>
@@ -81,7 +81,7 @@ export function ForecastTop({ data, updatedAt, error, recorrencia, links }: { da
       )}
       <details className="ft-how">
         <summary>Como a projeção é calculada</summary>
-        <p>Realizado até hoje + o resto do mês seguindo a forma de {data.yearPrev} (cada dia comparado com o mesmo dia da semana), no ritmo atual: o que vendemos nos dias fechados ÷ o que {data.yearPrev} vendeu nesses mesmos dias. Hoje, que ainda está em andamento, vale o maior entre o que já vendemos e o que o ritmo esperava. É a mesma conta da tabela, do Radar Diário, da página inicial e do KPI de Vendas. Recorrência e links em aberto não são somados: já fazem parte do que o ano passado também vendeu.</p>
+        <p>Projeção = realizado até ontem ÷ participação acumulada de {data.yearPrev} até a mesma data. Exemplo: se até ontem {data.yearPrev} já tinha vendido 25% do mês e {data.yearCur} vendeu R$ 1,8 mi, a projeção é R$ 1,8 mi ÷ 0,25 = R$ 7,2 mi: o resto do mês segue o mesmo formato de {data.yearPrev}, na mesma proporção. Cada dia é comparado com a {alinhamentoTxt(data.month)} do ano passado. A projeção só muda quando um dia fecha (hoje, em andamento, não entra na conta) e nunca fica abaixo do que já foi vendido. É a mesma conta da tabela, do Radar Diário, da página inicial e do KPI de Vendas. Recorrência e links em aberto não são somados: já fazem parte do que o ano passado também vendeu.</p>
       </details>
     </section>
   )

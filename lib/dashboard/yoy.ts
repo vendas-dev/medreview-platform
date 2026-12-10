@@ -1,11 +1,11 @@
 // ══ Forecast — "este mês × o mesmo mês do ano passado": cálculo PURO (sem banco, sem tela) ═══════════════════════════════
 //  • Receita = soma de TODAS as vendas (novas e recorrentes) das 4 verticais ativas; Vasc-Review/PsiqClara e qualquer outra vertical NÃO entram (não aparecem em lugar nenhum).
 //  • "Operação" = a SOMA das 4 verticais na receita; a META de cada linha vem do cadastro (Operação = meta geral cadastrada).
-//  • Dias em horário de Brasília. O ano passado entra JÁ ALINHADO por dia da semana (364 dias antes — veja lib/dashboard/projecao.ts): `prev[k][i]` é o dia
-//    do ano passado que vale de régua para o dia i+1 deste ano, e `prevDates[i]` diz qual data é essa. Por isso 27/11/2026 (sex) casa com 28/11/2025 (sex).
+//  • Dias em horário de Brasília. O ano passado entra JÁ ALINHADO (veja lib/dashboard/projecao.ts): `prev[k][i]` é o dia do ano passado que vale de régua para o dia i+1 deste
+//    ano, e `prevDates[i]` diz qual data é essa: a MESMA DATA (17/12/2026 ↔ 17/12/2025); só os meses de ALINHAR_POR_SEMANA seguem o dia da semana (27/11/2026 sex ↔ 28/11/2025 sex).
 //  • A PROJEÇÃO, a rota e o Radar saem todos de lib/dashboard/projecao.ts: uma conta só. Aqui ficam as visões (tabela, cartas, gráficos).
 //  Colunas da tabela:  Acumulado A-1 / A (1 a D-1, só dias FECHADOS)  · Crescimento % e R$  · Projeção de fechamento (a única)  · Fechamento do período de A-1  · Meta de A  · Projeção − Meta
-import { projetar, buildRadar, refDates as refDatesDe, reparte, wdLabel, type SerieDia, type Radar, type AjusteRadar } from './projecao'
+import { projetar, buildRadar, refDates as refDatesDe, reparte, wdLabel, ALINHAR_POR_SEMANA, type SerieDia, type Radar, type AjusteRadar } from './projecao'
 export { reparte }
 export type VKey = 'anest' | 'oft' | 'ortop' | 'r1'
 export const VKEYS: VKey[] = ['anest', 'oft', 'ortop', 'r1']
@@ -36,6 +36,8 @@ export interface YoYData {
   /** Hora de Brasília de agora (0 a 23): o limite do "já fizemos" de hoje. Ausente = sem limite. */
   horaAgora?: number
 }
+/** Como o ano passado entra neste mês, em palavras: 'mesma data' (padrão) ou 'mesmo dia da semana' (meses de ALINHAR_POR_SEMANA, como nov/2026). */
+export const alinhamentoTxt = (month: string): string => (ALINHAR_POR_SEMANA.has(month) ? 'mesmo dia da semana' : 'mesma data')
 export const prevDatesOf = (d: Pick<YoYData, 'month' | 'prevDates'>): string[] => d.prevDates ?? refDatesDe(d.month)
 export interface TableRow {
   key: 'total' | VKey; label: string
@@ -53,8 +55,8 @@ export function serieDe(d: YoYData, key: 'total' | VKey): SerieDia {
   return { cur: add(d.cur).map((v, i) => (i < d.dayOfMonth ? v : 0)), ref: add(d.prev), D: d.dayOfMonth, N }
 }
 export const metaOf = (d: YoYData, key: 'total' | VKey): number => (key === 'total' ? d.metas.geral : d.metas[key]) || 0
-/** A projeção de fechamento do mês — a ÚNICA, a mesma em todo o painel. */
-export const projecaoOf = (d: YoYData, key: 'total' | VKey = 'total') => projetar(serieDe(d, key), metaOf(d, key))
+/** A projeção de fechamento do mês — a ÚNICA, a mesma em todo o painel: realizado até ontem ÷ participação acumulada do ano passado. Na Operação a régua soma também as vendas de fora das 4 verticais (como o Radar e o telão). */
+export const projecaoOf = (d: YoYData, key: 'total' | VKey = 'total') => projetar(serieRadar(d, key), metaOf(d, key))
 /** A meta que o Radar usa: a "Meta do Radar" do mês (total) e, nas verticais, a parte de cada uma na meta cadastrada (a soma fecha a Meta do Radar). Sem Meta do Radar: a cadastrada. */
 export function metaRadarOf(d: YoYData, key: 'total' | VKey = 'total'): number {
   const mr = d.metaRadar ?? 0
@@ -73,7 +75,7 @@ export const radarOf = (d: YoYData, key: 'total' | VKey = 'total'): Radar => bui
 export function buildTable(d: YoYData): TableRow[] {
   const D = d.dayOfMonth, F = Math.max(D - 1, 0)         // só os dias FECHADOS entram na comparação (hoje, em andamento, não pesa contra o dia inteiro do ano passado)
   const one = (key: 'total' | VKey): TableRow => {
-    const keys = key === 'total' ? VKEYS : [key], s = serieDe(d, key), p = projetar(s, metaOf(d, key))
+    const keys = key === 'total' ? VKEYS : [key], p = projecaoOf(d, key)
     const accPrev = keys.reduce((a, k) => a + sum(d.prev[k], 0, F), 0), accCur = keys.reduce((a, k) => a + sum(d.cur[k], 0, F), 0)
     const meta = metaOf(d, key)          // cada linha mostra a meta CADASTRADA dela (Operação = a meta geral)
     return {
@@ -192,7 +194,7 @@ export function buildPlanoDia(d: YoYData, key: 'total' | VKey, day: number): Pla
     return { h, prev: v, prevN: hn[h], shareDia: v / somaH * 100, alvo: alvos[h], alvoAcum: acum, real: vivo ? cv[h] : null, realN: vivo ? cn[h] : null, realAcum: vivo ? racum : null }
   }) : []
   const realDia = diaChegou ? keys.reduce((s, k) => s + (d.cur[k][day - 1] || 0), 0) : null
-  const ritmo = projetar(serieDe(d, key), metaOf(d, key)).ritmo
+  const ritmo = projecaoOf(d, key).ritmo
   const prev4 = valorPrev - (extraD[day - 1] || 0)          // o ritmo vem das 4 verticais
   const projDia = day < D ? realDia : day === D ? Math.max(realDia ?? 0, ritmo * prev4) : ritmo * prev4
   const ref = (x: HoraPlano) => (temMeta ? x.alvo : x.prev), forte = horas.reduce<HoraPlano | null>((b, x) => (b === null || ref(x) > ref(b) ? x : b), null)

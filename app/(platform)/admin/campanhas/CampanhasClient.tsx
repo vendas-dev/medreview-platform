@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Avatar } from '@/app/(platform)/dashboard/eventos/shared'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Copy, Eye, Pencil, Plus, RefreshCw, Rocket, Trash2, Trophy, X, Ban } from 'lucide-react'
+import { Copy, Eye, Gift, Pencil, Plus, RefreshCw, Rocket, Trash2, Trophy, X, Ban } from 'lucide-react'
 import { CampaignDraft, CampaignRow, criterionInfo, emptyDraft, Phase, Team, TEAMS } from '@/lib/campaigns/types'
 import { hourlyLiveInfo, slotLabel, slotPrize, slotRange } from '@/lib/campaigns/hourly'
 import { fmtDM, metricText, prizeFor, prizeHeadline, spDay, todaySP, winnersText, Evaluation } from '@/lib/campaigns/engine'
@@ -12,6 +12,7 @@ import { CampaignBuilder } from '@/components/campaigns/CampaignBuilder'
 import { Btn, CampaignStyles, IconBtn } from '@/components/campaigns/ui'
 import { PeriodoFilter } from '@/components/vendas/PeriodoFilter'
 import { VendasStyle } from '@/components/vendas/ui'
+import { ResumoPremios } from './ResumoPremios'
 import { periodoRotulo, type Periodo } from '@/lib/vendas/periodo'
 import { addDaysToDateStr, todayInSaoPaulo, weekdayInSaoPaulo } from '@/lib/timezone'
 
@@ -52,7 +53,7 @@ export function HourlyRounds({ c, t }: { c: CampaignRow; t: Evaluation['teams'][
   )
 }
 
-type Winner = { avatar_url?: string | null; id: string; team: Team; position: number; user_name: string; metric_value: number | null; reached_at: string | null; delivered_at: string | null; prize: string | null }
+type Winner = { avatar_url?: string | null; id: string; user_id: string; team: Team; position: number; user_name: string; metric_value: number | null; reached_at: string | null; delivered_at: string | null; prize: string | null }
 type Notified = { notifications: number; deliveries: number }
 type ListItem = CampaignRow & { phase: Phase; winners: Winner[]; notified: Notified }
 type BuilderState = { draft: CampaignDraft; id: string | null; status: 'draft' | 'published' | 'cancelled'; hasOutcome: boolean; notified: Notified }
@@ -99,6 +100,7 @@ export function CampanhasClient() {
   const del = list.find(c => c.id === delId) ?? null
   const [detail, setDetail] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [resumo, setResumo] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -139,6 +141,7 @@ export function CampanhasClient() {
           <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900, letterSpacing: '-.02em', color: 'var(--foreground)', display: 'flex', alignItems: 'center', gap: 12 }}><Trophy size={24} style={{ color: '#f59e0b' }} />Campanhas</h1>
           <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--muted-foreground)', lineHeight: 1.5 }}>Crie premiações para os times. Cada campanha tem as próprias datas — para as outras semanas, duplique.</p>
         </div>
+        <Btn size="lg" data-resumo-abrir onClick={() => setResumo(true)}><Gift size={16} />Resumo</Btn>
         <Btn variant="primary" size="lg" data-new onClick={openNew}><Plus size={16} />Nova campanha</Btn>
       </header>
 
@@ -176,6 +179,7 @@ export function CampanhasClient() {
 
       <AnimatePresence>{toast && <motion.div role="status" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 400, padding: '11px 18px', borderRadius: 12, background: 'var(--foreground)', color: 'var(--background)', fontSize: 13, fontWeight: 700, boxShadow: '0 10px 30px rgba(0,0,0,.3)' }}>{toast}</motion.div>}</AnimatePresence>
       {builder && <CampaignBuilder key={builder.id ?? 'new'} initial={builder.draft} editingId={builder.id} status={builder.status} hasOutcome={builder.hasOutcome} notified={builder.notified} today={today} eligible={eligible} onClose={() => setBuilder(null)} onSaved={m => { setBuilder(null); setToast(m); load() }} />}
+      {resumo && <ResumoPremios campanhas={list} periodoInicial={periodo} presets={campanhaPresets()} padrao={campanhaPadrao()} premioDe={c => prizeHeadline(c)} onClose={() => setResumo(false)} />}
       {del && <ConfirmDelete c={del} onCancel={() => setDelId(null)} onConfirm={() => remove(del)} />}
       {detail && <Detail id={detail} today={today} onClose={() => setDetail(null)} onChanged={load} onDuplicate={async c => { setDetail(null); const it = list.find(x => x.id === c); if (it) await duplicate(it) }} />}
     </div>

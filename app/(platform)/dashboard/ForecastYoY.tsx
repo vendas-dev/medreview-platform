@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom'
 import { CalendarRange, BarChart3, Layers, AlertTriangle, Flag } from 'lucide-react'
 import {
-  buildPlanoDia, buildRoutes, buildSeries, buildTable, chartScale, fmtAxis, fmtDataBR, fmtMi, fmtNum, fmtPct, fmtReais, fmtShare, MONTHS_PT, niceScale, prevDatesOf, STATUS_LABEL,
+  buildPlanoDia, buildRoutes, buildSeries, buildTable, chartScale, fmtAxis, fmtDataBR, fmtMi, fmtNum, fmtPct, fmtReais, fmtShare, alinhamentoTxt, MONTHS_PT, niceScale, prevDatesOf, STATUS_LABEL,
   type PlanoDia, type Route, type Series, type Status, type TableRow, type VKey, type YoYData,
 } from '@/lib/dashboard/yoy'
 import { RadarDiario } from './RadarDiario'
@@ -305,10 +305,10 @@ function HourPlan({ p, d, id, onClose }: { p: PlanoDia; d: YoYData; id: string; 
 
 // ── 2) tabela ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const TIPS = {
-  acc: 'Receita dos dias já FECHADOS (do dia 1 até ontem), em cada ano. O ano passado entra dia da semana com dia da semana. Hoje, em andamento, fica de fora.',
+  acc: 'Receita dos dias já FECHADOS (do dia 1 até ontem), em cada ano. O ano passado entra pela mesma data. Hoje, em andamento, fica de fora.',
   cresc: 'Acumulado deste ano menos o acumulado do ano passado, nos mesmos dias fechados.',
-  proj: 'A projeção de fechamento: a única do painel. Realizado + o resto do mês seguindo a forma do ano passado, no ritmo atual (o que vendemos nos dias fechados ÷ o que o ano passado vendeu nesses dias).',
-  fech: 'O que o ano passado vendeu no período equivalente (o mesmo número de dias, dia da semana com dia da semana), mês inteiro.',
+  proj: 'A projeção de fechamento: a única do painel. Realizado até ontem ÷ a participação acumulada do ano passado até a mesma data (o resto do mês segue a forma do ano passado, na mesma proporção).',
+  fech: 'O que o ano passado vendeu no período equivalente (o mesmo número de dias, pela mesma data), mês inteiro.',
   meta: 'Meta do mês como está CADASTRADA (a mesma do resto do Forecast); "Operação" usa a meta geral cadastrada.',
   gap: 'Projeção menos meta: positivo = a projeção bate a meta; negativo = ficaria abaixo.',
 }
@@ -364,7 +364,7 @@ function DayBars({ s, d, from, to, id, name, peaks, ampliada, pmix = 45 }: { s: 
     <div data-testid={`chart-${id}`} style={{ ['--yy-c' as any]: from, ['--yy-c2' as any]: to, ['--yy-pmix' as any]: `${pmix}%` }}>
       <div className="yy-legend" aria-hidden>
         <span><i className="yy-sw" style={{ background: `linear-gradient(180deg,${from},${to})` }} />{d.yearCur} · até hoje</span>
-        <span><i className="yy-sw yy-sw-prev" />{d.yearPrev} · mesmo dia da semana</span>
+        <span><i className="yy-sw yy-sw-prev" />{d.yearPrev} · {alinhamentoTxt(d.month)}</span>
         {s.days.some(x => x.metaDia) && <span><i className="yy-metasw" />Meta do dia (Radar)</span>}
         {peaks.size > 0 && <span><i className="yy-starsw">★</i>dia forte que ainda vem</span>}
       </div>
@@ -415,7 +415,7 @@ function Summary({ s, d }: { s: Series; d: YoYData }) {
   return (
     <div className="yy-summary">
       <Chip title={`Receita de ${d.yearCur} do dia 1 até ontem (dias fechados)`}>{d.yearCur}: <b>{fmtMi(s.toDateCur)}</b></Chip>
-      <Chip title={`Receita de ${d.yearPrev} nos mesmos dias (dia da semana com dia da semana)`}>{d.yearPrev}: <b>{fmtMi(s.toDatePrev)}</b></Chip>
+      <Chip title={`Receita de ${d.yearPrev} nos mesmos dias (${alinhamentoTxt(d.month)})`}>{d.yearPrev}: <b>{fmtMi(s.toDatePrev)}</b></Chip>
       <Chip tone={tone} title="Diferença no acumulado até ontem (dias fechados)">{s.growthR >= 0 ? '▲' : '▼'} <b>{fmtMi(s.growthR, true)}</b> · {fmtPct(s.growthPct)}</Chip>
     </div>
   )
@@ -459,14 +459,14 @@ export function ForecastYoY({ data, error, onRetry }: { data: YoYData | null; er
       </Panel>
 
       <Panel testid="yoy-tabela" icon={CalendarRange} title={`${mes[0].toUpperCase()}${mes.slice(1)} de ${data.yearCur} × ${mes} de ${data.yearPrev}`}
-        subtitle={`Dia da semana com dia da semana: ${fmtDataBR(prevDatesOf(data)[0])} a ${fmtDataBR(prevDatesOf(data)[data.daysInMonth.cur - 1])} de ${data.yearPrev} · só dias fechados (hoje, dia ${data.dayOfMonth}, está em andamento) · receita de todas as vendas`}
+        subtitle={`Comparação por ${alinhamentoTxt(data.month)}: ${fmtDataBR(prevDatesOf(data)[0])} a ${fmtDataBR(prevDatesOf(data)[data.daysInMonth.cur - 1])} de ${data.yearPrev} · só dias fechados (hoje, dia ${data.dayOfMonth}, está em andamento) · receita de todas as vendas`}
         right={<Chip title="Todos os valores da tabela estão em reais; passe o mouse num valor para ver o número exato">Valores em R$ · mil = milhares · mi = milhões</Chip>}>
         <YoYTable rows={rows} d={data} routes={routes} />
         <p className="yy-foot">Receita só das 4 verticais ativas; “Operação” é a soma delas. As metas vêm do cadastro de metas do mês. Datas como a plataforma registra cada venda (confirmação do pagamento), nos dois anos. A projeção é a mesma do topo do Forecast, da página inicial e do KPI de Vendas. A bolinha ao lado do nome é a situação da rota. Passe o mouse no título de uma coluna para ver como ela é calculada.<span className="yy-hint"> Arraste a tabela para o lado para ver todas as colunas.</span></p>
         <RadarDiario data={data} onSaved={onRetry} />
       </Panel>
 
-      <Panel testid="yoy-total" icon={BarChart3} title="Dia a dia — todas as verticais" subtitle={`Receita de cada dia de ${mes}: ${data.yearCur} ao lado de ${data.yearPrev}, no mesmo dia da semana · ★ = dia forte que ainda vem${algumCorte && ampliada ? ' · ✂ = barra cortada para ampliar os dias menores (o valor está escrito no topo)' : ''}`} right={<div className="yy-rightstack">{algumCorte && <ScaleToggle on={ampliada} set={setAmpliada} />}{total ? <Summary s={total} d={data} /> : null}</div>}>
+      <Panel testid="yoy-total" icon={BarChart3} title="Dia a dia — todas as verticais" subtitle={`Receita de cada dia de ${mes}: ${data.yearCur} ao lado de ${data.yearPrev}, ${alinhamentoTxt(data.month)} · ★ = dia forte que ainda vem${algumCorte && ampliada ? ' · ✂ = barra cortada para ampliar os dias menores (o valor está escrito no topo)' : ''}`} right={<div className="yy-rightstack">{algumCorte && <ScaleToggle on={ampliada} set={setAmpliada} />}{total ? <Summary s={total} d={data} /> : null}</div>}>
         {total && <DayBars s={total} d={data} from="#6366f1" to="#4f46e5" id="total" name="Todas as verticais" peaks={peaksOf('total')} ampliada={ampliada} />}
       </Panel>
 

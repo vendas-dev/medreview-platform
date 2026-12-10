@@ -34,6 +34,8 @@ export async function hListCampaigns(admin: any, now: Date = new Date()): Promis
   const perNotif = new Map<string, number>(); for (const r of (rs ?? []) as any[]) perNotif.set(r.notification_id, (perNotif.get(r.notification_id) ?? 0) + 1)
   const notified = new Map<string, { notifications: number; deliveries: number }>()
   for (const n of (ns ?? []) as any[]) { const x = notified.get(n.campaign_id) ?? { notifications: 0, deliveries: 0 }; x.notifications++; x.deliveries += perNotif.get(n.id) ?? 0; notified.set(n.campaign_id, x) }
+  const av = await avatarsOf(admin, ((ws ?? []) as any[]).map(w => w.user_id))      // fotos dos ganhadores (o Resumo de premiações usa)
+  for (const w of (ws ?? []) as any[]) w.avatar_url = av.get(String(w.user_id)) ?? null
   return ok({ campaigns: ((cs ?? []) as any[]).map(r => { const c = toRow(r); return { ...c, phase: phaseOf(c, today), winners: winners.get(c.id) ?? [], notified: notified.get(c.id) ?? { notifications: 0, deliveries: 0 } } }), eligible, today })
 }
 
