@@ -32,12 +32,22 @@ export function lerPremio(texto: string | null | undefined): PremioLido {
   return out
 }
 
+/** "R$200!" → "R$ 200" · "150" → "R$ 150" · "Vinho CATENA" → "Vinho CATENA" (o prêmio do jeito que aparece na tela). */
+export function formatarPremio(texto: string | null | undefined, fmt: (v: number) => string): string {
+  const l = lerPremio(texto)
+  return textoPremio(l.dinheiro, l.produtos.map(nome => ({ nome, qtd: 1 })), fmt) || (texto ?? '').trim()
+}
+
 export interface GanhadorEntrada { user_id: string; user_name: string; team?: string; prize: string | null; avatar_url?: string | null; delivered_at?: string | null }
-export interface CampanhaEntrada { id: string; name: string; status?: string; winners: GanhadorEntrada[] }
+export interface CampanhaEntrada { id: string; name: string; status?: string; starts_on?: string; ends_on?: string; winners: GanhadorEntrada[] }
 export interface ProdutoQtd { nome: string; qtd: number }
+/** Uma vitória do closer: em qual campanha, o que ganhou e se já foi entregue. */
+export interface GanhoDetalhe { campanhaId: string; campanha: string; starts_on: string | null; ends_on: string | null; prize: string; entregue: boolean }
 export interface PremioCloser {
   userId: string; nome: string; avatar_url: string | null; team: string | null
   dinheiro: number; produtos: ProdutoQtd[]; premios: number; campanhas: number; entregues: number
+  /** cada prêmio ganho (uma linha por vitória), do mais recente para o mais antigo */
+  detalhes: GanhoDetalhe[]
   /** "R$ 500 + Vinho CATENA + 2× Fone" — o texto pronto da tela. */
   texto: string
 }
@@ -56,12 +66,13 @@ export function resumirPremios(campanhas: CampanhaEntrada[], fmt: (v: number) =>
     if (camp.status === 'cancelled' || camp.status === 'draft') continue
     for (const w of camp.winners) {
       let e = por.get(w.user_id)
-      if (!e) { e = { c: { userId: w.user_id, nome: w.user_name, avatar_url: w.avatar_url ?? null, team: w.team ?? null, dinheiro: 0, produtos: [], premios: 0, campanhas: 0, entregues: 0, texto: '' }, prods: new Map(), camps: new Set() }; por.set(w.user_id, e) }
+      if (!e) { e = { c: { userId: w.user_id, nome: w.user_name, avatar_url: w.avatar_url ?? null, team: w.team ?? null, dinheiro: 0, produtos: [], premios: 0, campanhas: 0, entregues: 0, detalhes: [], texto: '' }, prods: new Map(), camps: new Set() }; por.set(w.user_id, e) }
       if (!e.c.avatar_url && w.avatar_url) e.c.avatar_url = w.avatar_url
       const l = lerPremio(w.prize)
       e.c.dinheiro += l.dinheiro
       for (const nome of l.produtos) { const k = nome.toLowerCase(); const x = e.prods.get(k); if (x) x.qtd++; else e.prods.set(k, { nome, qtd: 1 }) }
       e.c.premios++; if (w.delivered_at) e.c.entregues++
+      e.c.detalhes.push({ campanhaId: camp.id, campanha: camp.name, starts_on: camp.starts_on ?? null, ends_on: camp.ends_on ?? null, prize: (w.prize ?? '').trim(), entregue: !!w.delivered_at })
       e.camps.add(camp.id)
     }
   }
@@ -69,6 +80,7 @@ export function resumirPremios(campanhas: CampanhaEntrada[], fmt: (v: number) =>
     c.dinheiro = Math.round(c.dinheiro * 100) / 100
     c.produtos = [...prods.values()].sort((a, b) => b.qtd - a.qtd || a.nome.localeCompare(b.nome, 'pt-BR'))
     c.campanhas = camps.size
+    c.detalhes.sort((a, b) => (b.starts_on ?? '').localeCompare(a.starts_on ?? '') || a.campanha.localeCompare(b.campanha, 'pt-BR'))
     c.texto = textoPremio(c.dinheiro, c.produtos, fmt) || '—'
     return c
   }).sort((a, b) => b.dinheiro - a.dinheiro || b.premios - a.premios || a.nome.localeCompare(b.nome, 'pt-BR'))
